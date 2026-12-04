@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError
 from apps.clients.models import Client
 
 from .models import CalculatorUserProfile
+from .credentials import UppercaseCredentialsMixin
 from .services import (
     ADMINISTRATORS_GROUP,
     CUSTOMERS_GROUP,
@@ -120,14 +121,22 @@ class PrimaryAccessFieldsMixin:
         ).order_by('code')
 
         user = self.instance
+        if 'is_superuser' in self.fields:
+            self.fields['primary_access_group'].required = False
+            self.fields['is_superuser'].help_text = (
+                'Full administration access, including users and group permissions. '
+                'Only a Super User can grant this access.'
+            )
         if user and user.pk:
             if user.is_superuser:
                 self.fields['primary_access_group'].required = False
-                self.fields['primary_access_group'].disabled = True
-                self.fields['calculator_client'].disabled = True
+                if 'is_superuser' not in self.fields:
+                    self.fields['primary_access_group'].disabled = True
+                    self.fields['calculator_client'].disabled = True
                 self.fields['primary_access_group'].help_text = (
                     'Super User access comes from Django is_superuser and does '
-                    'not require a primary access group.'
+                    'not require a primary access group. Select a group when '
+                    'removing Super User access.'
                 )
             else:
                 try:
@@ -147,7 +156,7 @@ class PrimaryAccessFieldsMixin:
     def clean(self):
         cleaned = super().clean()
         user = self.instance
-        if user and user.pk and user.is_superuser:
+        if cleaned.get('is_superuser', bool(user and user.is_superuser)):
             return cleaned
 
         group_name = cleaned.get('primary_access_group')
@@ -168,7 +177,7 @@ class PrimaryAccessFieldsMixin:
         return cleaned
 
 
-class STHUserCreationForm(PrimaryAccessFieldsMixin, UserCreationForm):
+class STHUserCreationForm(UppercaseCredentialsMixin, PrimaryAccessFieldsMixin, UserCreationForm):
     primary_access_group = _primary_access_group_field()
     calculator_client = _calculator_client_field()
 
@@ -177,7 +186,7 @@ class STHUserCreationForm(PrimaryAccessFieldsMixin, UserCreationForm):
         fields = ('username', 'email', 'first_name', 'last_name', 'is_active')
 
 
-class STHUserChangeForm(PrimaryAccessFieldsMixin, UserChangeForm):
+class STHUserChangeForm(UppercaseCredentialsMixin, PrimaryAccessFieldsMixin, UserChangeForm):
     primary_access_group = _primary_access_group_field()
     calculator_client = _calculator_client_field()
 

@@ -42,6 +42,18 @@ class AuditEvent(models.Model):
 
     class Meta:
         ordering = ['-created_at']
+        verbose_name = 'System audit event'
+        verbose_name_plural = 'System audit'
 
     def __str__(self):
         return f'{self.event_type} {self.created_at:%Y-%m-%d %H:%M}'
+
+
+class UserActivity(AuditEvent):
+    """Separate read-only admin view over the existing audit table."""
+
+    class Meta:
+        proxy = True
+        default_permissions = ()
+        verbose_name = 'User activity event'
+        verbose_name_plural = 'User activity'

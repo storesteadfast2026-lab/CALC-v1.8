@@ -129,7 +129,7 @@ class Command(BaseCommand):
             )
 
         user = User(
-            username=email,
+            username=email.upper(),
             email=email,
             first_name=options['first_name'].strip(),
             last_name=options['last_name'].strip(),
@@ -139,8 +139,8 @@ class Command(BaseCommand):
         )
 
         if options['set_password']:
-            password = getpass('Initial password: ')
-            confirmation = getpass('Confirm password: ')
+            password = getpass('Initial password: ').upper()
+            confirmation = getpass('Confirm password: ').upper()
             if not password:
                 raise CommandError('Password cannot be empty.')
             if password != confirmation:

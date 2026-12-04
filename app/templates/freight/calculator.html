@@ -6,6 +6,7 @@
   <title>{{ client.code }} Freight Calculator — {{ software_version }}</title>
   <link rel="stylesheet" href="/static/css/app.css">
   <link rel="stylesheet" href="/static/saved_estimates/estimates.css">
+  <link rel="stylesheet" href="/static/css/calculator-mobile.css">
 </head>
 <body class="calculator-page">
 <header class="fc-header">
@@ -15,7 +16,8 @@
       <span>Compare carrier rates in seconds</span>
       <span class="fc-version" aria-label="Software version {{ software_version }}">{{ software_version }}</span>
     </div>
-    <div class="fc-account">
+    <button type="button" class="fc-mobile-menu" aria-label="Account menu" aria-controls="calculator-account" aria-expanded="false" onclick="const open=this.getAttribute('aria-expanded')!=='true';this.setAttribute('aria-expanded',String(open));document.getElementById('calculator-account').classList.toggle('is-open',open)">☰</button>
+    <div class="fc-account" id="calculator-account">
       {% include "saved_estimates/_header_link.html" %}
       <div class="fc-user">
         <span class="fc-user-icon" aria-hidden="true">●</span>
@@ -45,11 +47,16 @@
     </div>
   </div>
 </header>
+<nav class="fc-section-nav" aria-label="Calculator sections">
+  <a href="#calculator-route">Route</a>
+  <a href="#calculator-items">Freight items</a>
+  <a href="#calculator-results">Results</a>
+</nav>
 
 <main class="fc-page">
   <div class="fc-workspace">
     <div class="fc-main-column">
-      <section class="card route-card">
+      <section class="card route-card" id="calculator-route">
         <h1>Route</h1>
         <div class="route-primary-grid">
           <div class="route-field route-from">
@@ -120,7 +127,7 @@
         </div>
       </section>
 
-      <section class="card products-card shipment-card">
+      <section class="card products-card shipment-card" id="calculator-items">
         <div class="section-heading">
           <h2>Shipment</h2>
           <p>Enter your freight items and dimensions.</p>
@@ -148,7 +155,7 @@
         </button>
       </section>
 
-      <section class="card results-card">
+      <section class="card results-card" id="calculator-results">
         <div class="section-heading results-heading">
           <div>
             <h2>Available freight options</h2>
@@ -332,6 +339,14 @@ function addLine(){
   const tr=document.createElement('tr');
   tr.innerHTML=`<td><div class="combo-field product-combo"><input class="sku" placeholder="Select or type SKU" oninput="this.closest('tr').dataset.productId='';delete this.closest('tr').dataset.productUnavailable;delete this.closest('tr').dataset.productUnavailableMessage;productSearch(this,false);updateProductTotals()" onfocus="productSearch(this,true)"><button type="button" class="combo-toggle" aria-label="Show products" onclick="productSearch(this.parentElement.querySelector('.sku'),true)">⌄</button><div class="dropdown product_dd"></div></div></td><td><input class="qty" value="1" type="number" min="0"></td><td><input class="ftype" value="P"></td><td><input class="len decimal" value="0.00"></td><td><input class="wid decimal" value="0.00"></td><td><input class="hei decimal" value="0.00"></td><td><input class="weight decimal" value="0.00"></td><td><input class="cubic decimal" value="0.000"></td><td><button type="button" class="remove-line" aria-label="Remove freight item" title="Remove freight item" onclick="this.closest('tr').remove();updateProductTotals();"><svg class="trash-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg></button></td>`;
   document.querySelector('#lines tbody').appendChild(tr);
+  // Keep the same inputs for desktop tables and labelled mobile item blocks.
+  const columnLabels=['Product','Qty','Type','L (m)','W (m)','H (m)','Weight (kg)','Cubic (m³)'];
+  columnLabels.forEach((label,index)=>{
+    tr.cells[index].dataset.label=label;
+    const input=tr.cells[index].querySelector('input');
+    input.setAttribute('aria-label',label);
+    if(input.classList.contains('decimal')) input.setAttribute('inputmode','decimal');
+  });
   tr.querySelectorAll('.decimal').forEach(input =>
     input.addEventListener('blur', () => {
       const decimals = input.classList.contains('cubic') ? 3 : 2;
@@ -429,6 +444,9 @@ async function calculate(){
   const tbody=document.querySelector('#results tbody');
   const button=document.getElementById('calculate_freight');
   const resultsCard=tbody.closest('.results-card');
+  if(window.matchMedia('(max-width: 760px)').matches){
+    resultsCard.scrollIntoView({block:'start',behavior:'instant'});
+  }
   error.textContent='';
   error.classList.remove('operational-notice');
   let cubicMargin;

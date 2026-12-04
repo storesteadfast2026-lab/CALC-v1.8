@@ -160,6 +160,6 @@ class Command(BaseCommand):
             ))
 
         self.stdout.write(
-            'User/group administration and Super User assignment remain '
-            'Super-User-only.'
+            'Administrators can manage non-superuser accounts. Group permissions '
+            'and Super User assignment remain Super-User-only.'
         )

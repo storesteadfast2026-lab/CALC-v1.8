@@ -126,7 +126,8 @@ class CustomerImportTests(TestCase):
         url = reverse('admin:clients_customer_import')
         response = self.client.post(url, {'action': 'validate', 'file': SimpleUploadedFile('customers.xls', XLS_CONTENT)})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual((Customer.objects.count(), CustomerImport.objects.count(), AuditEvent.objects.count()), (0, 0, 0))
+        self.assertEqual((Customer.objects.count(), CustomerImport.objects.count(),
+                          AuditEvent.objects.exclude(event_type__startswith='USER_').count()), (0, 0, 0))
         self.assertContains(response, 'Customer import preview')
         token = response.context['token']
         response = self.client.post(url, {'action': 'import', 'token': token})

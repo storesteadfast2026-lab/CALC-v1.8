@@ -6,6 +6,11 @@
 {% block extrastyle %}
   {{ block.super }}
   <link rel="stylesheet" href="{% static 'css/admin_version.css' %}">
+  <link rel="stylesheet" href="{% static 'css/admin_interface.css' %}">
+  {{ admin_interface_preferences|json_script:"admin-interface-preferences" }}
+  {{ admin_autosave_snapshot|json_script:"admin-autosave-snapshot" }}
+  <script src="{% static 'js/admin_interface.js' %}" defer></script>
+  <script src="{% static 'js/credentials.js' %}" defer></script>
 {% endblock %}
 
 {% block branding %}

@@ -58,7 +58,7 @@ class AccessManagementCommandTests(TestCase):
             stdout=output,
         )
 
-        user = get_user_model().objects.get(username='customer@example.com')
+        user = get_user_model().objects.get(username='CUSTOMER@EXAMPLE.COM')
         self.assertFalse(user.is_staff)
         self.assertFalse(user.has_usable_password())
         self.assertEqual(
@@ -79,7 +79,7 @@ class AccessManagementCommandTests(TestCase):
             stdout=StringIO(),
         )
 
-        user = get_user_model().objects.get(username='admin@example.com')
+        user = get_user_model().objects.get(username='ADMIN@EXAMPLE.COM')
         self.assertTrue(user.is_staff)
         self.assertFalse(user.is_superuser)
         self.assertTrue(user.groups.filter(name=ADMINISTRATORS_GROUP).exists())
@@ -98,7 +98,7 @@ class AccessManagementCommandTests(TestCase):
             stdout=StringIO(),
         )
 
-        user = get_user_model().objects.get(username='steadfast@example.com')
+        user = get_user_model().objects.get(username='STEADFAST@EXAMPLE.COM')
         self.assertFalse(user.is_staff)
         self.assertTrue(
             user.groups.filter(name=STEADFAST_USERS_GROUP).exists()

@@ -74,7 +74,7 @@ class GroupBasedUserAdminTests(TestCase):
         self.assertContains(response, 'Customer client')
         self.assertNotContains(response, 'User permissions')
         self.assertNotContains(response, 'Staff status')
-        self.assertNotContains(response, 'Superuser status')
+        self.assertContains(response, 'id_is_superuser')
 
     def test_customer_group_creates_single_client_profile(self):
         user = self.User.objects.create_user(username='customer@example.com')
@@ -186,3 +186,176 @@ class GroupBasedUserAdminTests(TestCase):
 
         self.assertTrue(user.has_perm('clients.view_client'))
         self.assertFalse(user.user_permissions.exists())
+
+
+class DelegatedUserAdminTests(TestCase):
+    def setUp(self):
+        self.User = get_user_model()
+        for name in (ADMINISTRATORS_GROUP, CUSTOMERS_GROUP, STEADFAST_USERS_GROUP):
+            Group.objects.create(name=name)
+        self.account = Client.objects.create(code='STH', name='STH')
+        self.superuser = self.User.objects.create_superuser(
+            username='protected-super', password='test-password',
+        )
+        self.operator = self.User.objects.create_user(username='operator')
+        configure_user_from_primary_group(self.operator, ADMINISTRATORS_GROUP)
+        self.target = self.User.objects.create_user(username='normal-user')
+        configure_user_from_primary_group(self.target, STEADFAST_USERS_GROUP)
+        self.client.force_login(self.operator)
+
+    def user_url(self, user, action='change'):
+        return reverse(f'admin:auth_user_{action}', args=[user.pk])
+
+    def payload(self, **changes):
+        data = {
+            'username': self.target.username,
+            'email': 'updated@example.com',
+            'first_name': 'Updated',
+            'last_name': 'User',
+            'is_active': 'on',
+            'primary_access_group': STEADFAST_USERS_GROUP,
+            'calculator_client': '',
+            '_save': 'Save',
+        }
+        data.update(changes)
+        return data
+
+    def test_administrator_sees_users_and_only_normal_accounts(self):
+        response = self.client.get(reverse('admin:auth_user_changelist'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, self.target.username)
+        self.assertNotContains(response, self.superuser.username)
+        response = self.client.get(self.user_url(self.target))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'id_is_superuser')
+        self.assertNotContains(response, 'id_user_permissions')
+
+    def test_administrator_creates_customer_and_assigns_client(self):
+        response = self.client.post(reverse('admin:auth_user_add'), self.payload(
+            username='new-customer', primary_access_group=CUSTOMERS_GROUP,
+            calculator_client=self.account.pk,
+            password1='new-test-password-89', password2='new-test-password-89',
+        ))
+        self.assertEqual(response.status_code, 302)
+        user = self.User.objects.get(username='NEW-CUSTOMER')
+        self.assertFalse(user.is_superuser)
+        self.assertFalse(user.is_staff)
+        self.assertEqual(user.calculator_profile.client, self.account)
+
+    def test_administrator_assigns_normal_role_and_deactivates_account(self):
+        response = self.client.post(self.user_url(self.target), self.payload(
+            primary_access_group=ADMINISTRATORS_GROUP,
+        ))
+        self.assertEqual(response.status_code, 302)
+        self.target.refresh_from_db()
+        self.assertTrue(self.target.is_staff)
+        self.assertEqual(primary_access_group_for(self.target), ADMINISTRATORS_GROUP)
+        data = self.payload(primary_access_group=ADMINISTRATORS_GROUP)
+        data.pop('is_active')
+        self.assertEqual(self.client.post(self.user_url(self.target), data).status_code, 302)
+        self.target.refresh_from_db()
+        self.assertFalse(self.target.is_active)
+        self.assertFalse(self.target.calculator_profile.calculator_access)
+
+    def test_administrator_resets_normal_user_password(self):
+        response = self.client.post(self.user_url(self.target, 'password_change'), {
+            'password1': 'reset-test-password-89',
+            'password2': 'reset-test-password-89',
+        })
+        self.assertEqual(response.status_code, 302)
+        self.target.refresh_from_db()
+        self.assertTrue(self.target.check_password('RESET-TEST-PASSWORD-89'))
+
+    def test_administrator_cannot_access_or_change_superuser_even_by_direct_url(self):
+        original_password = self.superuser.password
+        for action in ('change', 'password_change', 'delete'):
+            with self.subTest(action=action):
+                url = self.user_url(self.superuser, action)
+                for response in (self.client.get(url), self.client.post(url, self.payload())):
+                    self.assertIn(response.status_code, (302, 403, 404))
+                    if response.status_code == 302:
+                        self.assertNotEqual(response.url, url)
+        self.superuser.refresh_from_db()
+        self.assertTrue(self.superuser.is_superuser)
+        self.assertTrue(self.superuser.is_active)
+        self.assertEqual(self.superuser.username, 'protected-super')
+        self.assertEqual(self.superuser.password, original_password)
+
+    def test_administrator_cannot_inject_superuser_or_individual_permissions(self):
+        permission = Permission.objects.get(codename='change_group')
+        for user in (self.target, self.operator):
+            with self.subTest(user=user.username):
+                response = self.client.post(self.user_url(user), self.payload(
+                    username=user.username, primary_access_group=ADMINISTRATORS_GROUP,
+                    is_superuser='on', user_permissions=[permission.pk],
+                ))
+                self.assertEqual(response.status_code, 302)
+                user.refresh_from_db()
+                self.assertFalse(user.is_superuser)
+                self.assertFalse(user.user_permissions.exists())
+        response = self.client.post(reverse('admin:auth_user_add'), self.payload(
+            username='injected', is_superuser='on',
+            password1='new-test-password-89', password2='new-test-password-89',
+        ))
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(self.User.objects.get(username='INJECTED').is_superuser)
+
+    def test_administrator_cannot_delete_accounts_or_edit_group_permissions(self):
+        self.operator.user_permissions.add(*Permission.objects.filter(
+            content_type__app_label='auth', content_type__model__in=('group', 'user'),
+        ))
+        self.assertEqual(self.client.post(self.user_url(self.target, 'delete'), {
+            'post': 'yes',
+        }).status_code, 403)
+        self.assertTrue(self.User.objects.filter(pk=self.target.pk).exists())
+        group = Group.objects.get(name=ADMINISTRATORS_GROUP)
+        for url in (
+            reverse('admin:auth_group_changelist'),
+            reverse('admin:auth_group_add'),
+            reverse('admin:auth_group_change', args=[group.pk]),
+            reverse('admin:auth_group_delete', args=[group.pk]),
+        ):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 403)
+                self.assertEqual(self.client.post(url, {'name': 'changed'}).status_code, 403)
+        group.refresh_from_db()
+        self.assertEqual(group.name, ADMINISTRATORS_GROUP)
+
+    def test_calculator_only_user_cannot_manage_users(self):
+        self.client.force_login(self.target)
+        response = self.client.get(reverse('admin:auth_user_changelist'))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn('/login/', response.url)
+
+    def test_superuser_creates_another_superuser_without_primary_group(self):
+        self.client.force_login(self.superuser)
+        response = self.client.post(reverse('admin:auth_user_add'), self.payload(
+            username='second-super', is_superuser='on', primary_access_group='',
+            password1='new-test-password-89', password2='new-test-password-89',
+        ))
+        self.assertEqual(response.status_code, 302)
+        user = self.User.objects.get(username='SECOND-SUPER')
+        self.assertTrue(user.is_superuser)
+        self.assertTrue(user.is_staff)
+        self.assertEqual(self.client.get(reverse('admin:auth_group_changelist')).status_code, 200)
+
+    def test_superuser_promotes_and_demotes_with_required_normal_role(self):
+        self.client.force_login(self.superuser)
+        url = self.user_url(self.target)
+        response = self.client.post(url, self.payload(is_superuser='on', primary_access_group=''))
+        self.assertEqual(response.status_code, 302)
+        self.target.refresh_from_db()
+        self.assertTrue(self.target.is_superuser)
+        self.assertTrue(self.target.is_staff)
+        response = self.client.post(url, self.payload(primary_access_group=''))
+        self.assertEqual(response.status_code, 200)
+        self.assertFormError(response.context['adminform'].form, 'primary_access_group',
+                             'Select one primary access group.')
+        self.target.refresh_from_db()
+        self.assertTrue(self.target.is_superuser)
+        response = self.client.post(url, self.payload())
+        self.assertEqual(response.status_code, 302)
+        self.target.refresh_from_db()
+        self.assertFalse(self.target.is_superuser)
+        self.assertFalse(self.target.is_staff)
+        self.assertEqual(primary_access_group_for(self.target), STEADFAST_USERS_GROUP)

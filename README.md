@@ -150,7 +150,65 @@ when execution or a calculation invariant fails. The independent
 failed checks and operational source warnings without obscuring whether the
 destination was quoted.
 
+## User administration
+
+Active **Administrators** can use **Users** to view, create, edit and deactivate
+non-superuser accounts, reset their passwords and assign one of the normal
+primary access groups (**Administrators**, **Customers**, **Steadfast Users**).
+They cannot delete accounts, access Super User accounts (including via direct
+URLs), assign Super User access or change group permissions.
+
+Only an active **Super User** can manage Super User accounts and group
+permissions. On the user add/change form, **Super User access → Superuser
+status** grants full administration access and enables staff access automatically.
+A primary access group is optional for a Super User; when removing Super User
+status, select a normal primary group and a Customer client where required.
+Individual user permissions remain unavailable in the user form.
+
+The user-management boundary is enforced by the backend and does not require
+granting broad `auth` permissions to the Administrators group. The
+`setup_access_roles` command continues to reset the operational group permissions
+to those defined in the project. No existing accounts are automatically promoted.
+
+## Audit views
+
+The administration area has two read-only views backed by the same audit table:
+**User activity** (`/admin/audit/useractivity/`) and **System audit**
+(`/admin/audit/auditevent/`). Both use the existing `audit.view_auditevent`
+permission; customer accounts receive no new access. User activity can be
+filtered by date, user, event type and severity, and searched by username or IP.
+
+New activity records cover successful logins, explicit logouts, failed or denied
+logins, and authenticated requests. They record the time, username, IP, action
+(view and HTTP method), selected object identifiers and HTTP response status.
+An HTTP status describes the response, not necessarily a completed business
+operation. Existing import and estimate business events remain in System audit.
+Historical activity is not reconstructed, and session expiry is not an explicit
+logout. Health checks, autocomplete, estimate status polling and static/media
+requests are excluded. Passwords, request bodies and query strings are not saved
+in the new activity records. Field-by-field before/after changes are not captured
+by this request log.
+
+By default, audit IP addresses come from the direct socket peer. Behind a reverse
+proxy, configure `AUDIT_TRUSTED_PROXY_NETWORKS` with comma-separated, verified
+proxy IP addresses or CIDRs in the deployment configuration to use
+`X-Forwarded-For`. Only configured proxies are trusted, and the chain is walked
+from the application towards the client. Invalid network entries are ignored
+and logged. Until the trusted proxy addresses are configured, the recorded IP
+may be the proxy address. No proxy addresses are assumed by the application.
+
+Apply migrations when deploying this change. Audit migration 0005 adds a proxy
+model and administration labels, without copying or deleting audit data.
+Audit database errors are logged on the server and do not block user actions;
+events during such a failure may therefore be missing.
+
 ## Safety boundary
+
+Interface changes, uppercase credentials, manual password resets and configurable
+Admin autosave are documented in
+[`docs/reviews/INTERFACE_CHANGES_2026-12-04.md`](docs/reviews/INTERFACE_CHANGES_2026-12-04.md).
+Deployments must apply authentication gateway migration 0002. Existing password
+hashes are retained until reset from Administration.
 
 - Imported data is versioned and must never silently fall back to the workbook.
 - Unknown required charges are not treated as zero.

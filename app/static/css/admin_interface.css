@@ -1,0 +1,13 @@
+/* Navigation shortcuts only. Page-level Add controls remain available. */
+#nav-sidebar .addlink, #nav-sidebar td:has(> .addlink), .dashboard .module td:has(> .addlink) {display:none}
+/* Hide related-record edit, add and view shortcuts beside existing selectors. */
+.related-widget-wrapper .change-related,
+.related-widget-wrapper .add-related,
+.related-widget-wrapper .view-related {display:none !important}
+.admin-autosave-status {padding:10px 12px; border:1px solid var(--hairline-color); border-radius:4px; margin:12px 0; color:var(--body-fg)}
+@media(max-width:1024px){
+  #changelist-filter{max-width:190px}
+  #changelist .changelist-form-container{min-width:0}
+  #changelist #toolbar form{display:flex;flex-wrap:wrap;gap:6px}
+  #changelist #toolbar #searchbar{width:min(100%,320px);box-sizing:border-box}
+}

@@ -4,15 +4,7 @@ from typing import Any
 from uuid import uuid4
 
 from apps.audit.models import AuditEvent
-
-
-def get_request_ip(request) -> str | None:
-    if request is None:
-        return None
-    forwarded = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    if forwarded:
-        return forwarded.split(',')[0].strip() or None
-    return request.META.get('REMOTE_ADDR') or None
+from apps.audit.request_context import get_request_ip
 
 
 def create_audit_event(

@@ -55,7 +55,7 @@ class ExceptionAdminImportTests(TestCase):
         self.assertContains(response, 'Exception groups:')
         self.assertContains(response, '1151')
         self.assertEqual(ImportReconciliationException.objects.count(), 0)
-        self.assertEqual(AuditEvent.objects.count(), 0)
+        self.assertEqual(AuditEvent.objects.exclude(event_type__startswith='USER_').count(), 0)
 
     def test_admin_confirmation_is_idempotent_and_audited(self):
         token = self.proof(self.client.post(self.url, self.uploads()))
@@ -85,7 +85,7 @@ class ExceptionAdminImportTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'checksum differs')
         self.assertEqual(ImportReconciliationException.objects.count(), 0)
-        self.assertEqual(AuditEvent.objects.count(), 0)
+        self.assertEqual(AuditEvent.objects.exclude(event_type__startswith='USER_').count(), 0)
 
     def test_tampered_or_expired_confirmation_does_not_register(self):
         token = self.proof(self.client.post(self.url, self.uploads()))
@@ -93,7 +93,7 @@ class ExceptionAdminImportTests(TestCase):
         result = self.client.post(self.url, {'confirm': '1', 'proof': altered})
         self.assertContains(result, 'Confirmation rejected')
         self.assertEqual(ImportReconciliationException.objects.count(), 0)
-        self.assertEqual(AuditEvent.objects.count(), 0)
+        self.assertEqual(AuditEvent.objects.exclude(event_type__startswith='USER_').count(), 0)
 
     def test_other_user_and_nonadmin_cannot_confirm(self):
         token = self.proof(self.client.post(self.url, self.uploads()))

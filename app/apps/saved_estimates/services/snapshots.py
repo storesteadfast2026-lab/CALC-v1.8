@@ -8,6 +8,7 @@ from django.utils import timezone
 
 from apps.authentication_gateway.services import resolve_authorized_client
 from apps.audit.models import AuditEvent
+from apps.audit.request_context import get_request_ip
 
 from ..models import SavedEstimate
 from .calculation_bridge import (
@@ -92,7 +93,7 @@ def create_verified_estimate(user, calculation_payload, displayed_results, reque
             'destination': estimate.destination_label,
             'best_estimate_ex_gst': str(estimate.best_estimate_ex_gst),
         },
-        ip_address=_request_ip(request),
+        ip_address=get_request_ip(request),
         request_id=uuid4().hex,
     )
     return estimate
@@ -125,12 +126,3 @@ def _optional_decimal(value):
         return Decimal(str(value))
     except (InvalidOperation, TypeError, ValueError):
         return None
-
-
-def _request_ip(request):
-    if request is None:
-        return None
-    forwarded = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    if forwarded:
-        return forwarded.split(',')[0].strip() or None
-    return request.META.get('REMOTE_ADDR') or None

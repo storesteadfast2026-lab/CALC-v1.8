@@ -8,7 +8,7 @@ DEBUG = os.getenv('DEBUG', '0') == '1'
 ALLOWED_HOSTS = [h.strip() for h in os.getenv('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',') if h.strip()]
 
 INSTALLED_APPS = [
-    'django.contrib.admin',
+    'apps.authentication_gateway.admin_site.CalculatorAdminConfig',
     'django.contrib.auth',
     'django.contrib.contenttypes',
     'django.contrib.sessions',
@@ -26,13 +26,17 @@ INSTALLED_APPS = [
     'apps.saved_estimates.apps.SavedEstimatesConfig',
 ]
 
+AUTHENTICATION_BACKENDS = ['apps.authentication_gateway.credentials.UppercaseModelBackend']
+
 MIDDLEWARE = [
+    'apps.authentication_gateway.admin_interface.AdminInterfaceMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'apps.audit.middleware.UserActivityMiddleware',
     'apps.authentication_gateway.middleware.ExternalAuthMiddleware',
     'apps.authentication_gateway.middleware.DjangoAdminAccessMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
@@ -106,6 +110,14 @@ LOGOUT_REDIRECT_URL = "/admin/login/"
 CSRF_FAILURE_VIEW = 'apps.authentication_gateway.views.csrf_failure'
 CALCULATOR_REQUIRE_AUTH = os.getenv('CALCULATOR_REQUIRE_AUTH', '1') == '1'
 EXTERNAL_AUTH_HEADER = os.getenv('EXTERNAL_AUTH_HEADER', 'HTTP_X_AUTH_USER')
+
+# Empty by default: forwarded IP headers are trusted only from explicitly
+# configured proxy IPs/CIDRs. Never use all networks as a convenience default.
+AUDIT_TRUSTED_PROXY_NETWORKS = [
+    value.strip()
+    for value in os.getenv('AUDIT_TRUSTED_PROXY_NETWORKS', '').split(',')
+    if value.strip()
+]
 
 # Freight calculation constants matching the Excel workbook defaults.
 # Excel source: CalcLines!J7 = pallet weight, CalcLines!K7 = pallet cubic.

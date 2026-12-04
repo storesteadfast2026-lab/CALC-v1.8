@@ -1,0 +1,108 @@
+/* Alternative 3: one continuous mobile calculator. Desktop uses app.css. */
+.fc-mobile-menu,.fc-section-nav{display:none}
+
+/* Intermediate windows use the full available width for freight items. */
+@media(min-width:761px) and (max-width:1250px){
+  .calculator-page .fc-workspace{grid-template-columns:minmax(0,1fr);grid-template-areas:'route' 'shipment' 'summary' 'results'}
+  .calculator-page .shipment-summary{position:static;min-width:0}
+  .calculator-page .fc-header-inner{flex-wrap:wrap;gap:12px}
+  .calculator-page .fc-account{flex-wrap:wrap}
+  .calculator-page .route-primary-grid{grid-template-columns:minmax(0,1fr) 50px minmax(0,1fr)}
+  .calculator-page .route-field{min-width:0}
+  .calculator-page .route-field input,.calculator-page .route-field select{min-width:0;width:100%}
+  .calculator-page .products-table-wrap{overflow:visible}
+  .calculator-page .products-table,.calculator-page .products-table tbody{display:block;min-width:0;width:100%}
+  .calculator-page .products-table thead{display:none}
+  .calculator-page .products-table tbody tr{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;position:relative;padding:18px 12px;border-bottom:1px solid #dce3ec}
+  .calculator-page .products-table td{display:block;grid-column:span 2;min-width:0;padding:0;border:0}
+  .calculator-page .products-table td::before{content:attr(data-label);display:block;margin-bottom:6px;font-size:12px;font-weight:650}
+  .calculator-page .products-table td:first-child{grid-column:1/-1;padding-right:45px}
+  .calculator-page .products-table td:nth-child(2),.calculator-page .products-table td:nth-child(3),.calculator-page .products-table td:nth-child(7),.calculator-page .products-table td:nth-child(8){grid-column:span 3}
+  .calculator-page .products-table td:last-child{position:absolute;right:12px;top:35px}
+  .calculator-page .products-table td:last-child::before{display:none}
+  .calculator-page .products-table input,.calculator-page .products-table .combo-field input{width:100%;min-width:0}
+  .calculator-page .product-combo .dropdown{min-width:0;max-width:100%}
+  .calculator-page .results-heading{flex-wrap:wrap}
+}
+
+@media(max-width:760px){
+  .calculator-page{background:#fff}
+  .calculator-page .fc-header{background:#fff;color:#0b2349;border-bottom:3px solid #d99a00;box-shadow:none}
+  .calculator-page .fc-header-inner{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:16px}
+  .calculator-page .fc-brand strong{font-size:21px;color:#14689e}
+  .calculator-page .fc-brand>span:not(.fc-version){font-size:11px;color:#63728a}
+  .calculator-page .fc-brand .fc-version{color:#63728a;border-color:#dce3ec;min-height:18px;font-size:10px;margin-top:4px}
+  .calculator-page .fc-mobile-menu{display:block;min-width:44px;min-height:44px;background:#fff;font-size:22px;align-self:start}
+  .calculator-page .fc-account{grid-column:1/-1;display:flex;gap:10px;align-items:center;min-width:0}
+  .calculator-page .fc-client-select{min-width:0;flex:1 1 170px}
+  .calculator-page .fc-client-select select{color-scheme:light}
+  .calculator-page .fc-client-select select,.calculator-page .fc-client-badge,.calculator-page .fc-signout{color:#0b2349;background:#fff;border-color:#dce3ec;font-size:12px;min-height:44px}
+  .calculator-page .fc-client-badge{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+  .calculator-page .estimate-history-link{color:#14689e;border-color:#dce3ec;min-height:44px;font-size:12px;padding:0 10px}
+  .calculator-page .fc-account>.fc-user,.calculator-page .fc-account>form{display:none}
+  .calculator-page .fc-account.is-open>.fc-user{display:flex;width:100%;border:0;padding:8px 0}
+  .calculator-page .fc-user strong{max-width:100%;overflow-wrap:anywhere}
+  .calculator-page .fc-user small{color:#63728a}
+  .calculator-page .fc-user-icon{color:#0b2349}
+  .calculator-page .fc-account.is-open>form{display:block}
+  .calculator-page .fc-section-nav{display:flex;position:sticky;top:0;z-index:30;justify-content:space-around;background:#092b50}
+  .calculator-page .fc-section-nav a{display:flex;align-items:center;justify-content:center;min-height:48px;padding:0 10px;color:#fff;text-decoration:none;font-size:13px;font-weight:700}
+  .calculator-page .fc-section-nav a:focus-visible{outline:3px solid #d99a00;outline-offset:-3px}
+  .calculator-page .fc-page{padding:0 16px calc(165px + env(safe-area-inset-bottom))}
+  .calculator-page .fc-workspace{gap:0;min-width:0}
+  .calculator-page .card{min-width:0;border:0;border-radius:0;box-shadow:none;padding:24px 0;border-bottom:1px solid #dce3ec;scroll-margin-top:60px}
+  .calculator-page .route-card h1{margin:0 0 20px}
+  .calculator-page .route-card h1::before,.calculator-page .shipment-card h2::before,.calculator-page .results-card h2::before{display:inline-grid;place-items:center;width:27px;height:27px;margin-right:9px;background:#edf3f7;color:#14689e;font-size:11px;border-radius:50%;vertical-align:middle}
+  .calculator-page .route-card h1::before{content:'01'}
+  .calculator-page .shipment-card h2::before{content:'02'}
+  .calculator-page .results-card h2::before{content:'03'}
+  .calculator-page h1,.calculator-page h2{font-size:19px}
+  .calculator-page input,.calculator-page select{font-size:16px;min-height:44px}
+  .calculator-page .route-field{display:block}
+  .calculator-page .route-marker{display:none}
+  .calculator-page .route-options-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:18px;padding:0;background:none;border:0}
+  .calculator-page .route-options-grid label,.calculator-page .route-options-grid label+label{border:0;padding:0}
+  .calculator-page .route-options-grid label:last-child{grid-column:1/-1}
+  .calculator-page .field-label{min-height:32px;align-items:start}
+  .calculator-page .field-help{flex-shrink:0}
+  .calculator-page .products-table-wrap{border:0;overflow:visible}
+  .calculator-page .products-table,.calculator-page .products-table tbody{display:block;width:100%;min-width:0}
+  .calculator-page .products-table thead{display:none}
+  .calculator-page .products-table tbody{counter-reset:freight-item}
+  .calculator-page .products-table tbody tr{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px 10px;position:relative;border-left:3px solid #d99a00;padding:12px 0 18px 12px;margin:16px 0 24px;counter-increment:freight-item}
+  .calculator-page .products-table tbody tr::before{content:'Item ' counter(freight-item);grid-column:1/-1;min-height:44px;display:flex;align-items:center;font-weight:750;font-size:14px}
+  .calculator-page .products-table td{display:block;grid-column:span 2;min-width:0;padding:0;border:0;text-align:left}
+  .calculator-page .products-table td::before{content:attr(data-label);display:block;margin-bottom:6px;font-size:12px;font-weight:650}
+  .calculator-page .products-table td:first-child{grid-column:1/-1}
+  .calculator-page .products-table td:nth-child(2),.calculator-page .products-table td:nth-child(3),.calculator-page .products-table td:nth-child(7),.calculator-page .products-table td:nth-child(8){grid-column:span 3}
+  .calculator-page .products-table td:last-child{position:absolute;right:0;top:12px}
+  .calculator-page .products-table td:last-child::before{display:none}
+  .calculator-page .products-table input,.calculator-page .products-table .combo-field input{height:44px;font-size:16px;width:100%;min-width:0}
+  .calculator-page .remove-line{width:44px;height:44px}
+  .calculator-page .products-table .combo-toggle{width:36px}
+  .calculator-page .product-combo .dropdown{width:100%;min-width:0;max-width:100%;z-index:40}
+  .calculator-page .add-line-button{width:100%;min-height:44px;margin:0}
+  .calculator-page .shipment-summary{position:fixed;z-index:50;left:0;right:0;bottom:0;top:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid #dce3ec;background:#fff;box-shadow:0 -4px 16px #0b23490a}
+  .calculator-page .shipment-summary h2,.calculator-page .shipment-summary .summary-icon,.calculator-page .shipment-summary .summary-notice{display:none}
+  .calculator-page .summary-row{display:block;min-height:0;border:0}
+  .calculator-page .summary-row>span:last-child,.calculator-page .summary-row label{gap:2px}
+  .calculator-page .summary-row strong,.calculator-page .summary-row label>span:first-child{font-size:10px;color:#63728a}
+  .calculator-page .summary-row output,.calculator-page .summary-value-wrap,.calculator-page .summary-value{font-size:13px;min-height:0;line-height:20px}
+  .calculator-page .summary-value{width:7ch;max-width:100%;height:20px;min-width:0}
+  .calculator-page .summary-value-wrap{gap:2px;width:100%}
+  .calculator-page .calculate-button{grid-column:1/-1;min-height:48px;margin:0;color:#102d4b;background:#e3a51a;box-shadow:none;font-size:16px}
+  .calculator-page .results-table,.calculator-page .results-table tbody{display:block;width:100%}
+  .calculator-page .results-table tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:16px;margin:14px 0;background:#092b50;border-radius:8px;color:#fff}
+  .calculator-page .results-table td,.calculator-page .results-table td:first-child,.calculator-page .results-table td:nth-child(2),.calculator-page .results-table .rate-status,.calculator-page .results-table .freight-estimate{display:block;width:auto;height:auto;padding:0;border:0;border-radius:0;background:transparent;color:inherit;text-align:left;overflow-wrap:anywhere}
+  .calculator-page .results-table td:first-child{font-size:19px}
+  .calculator-page .results-table td:nth-child(2){justify-self:end;align-self:start;font-size:12px;background:#ffffff1a;padding:5px 8px;border-radius:5px;max-width:120px}
+  .calculator-page .results-table .freight-estimate{grid-column:1/-1;grid-row:2;font-size:26px}
+  .calculator-page .results-table .rate-status{grid-column:1/-1;grid-row:3;font-size:12px}
+  .calculator-page .results-table tr.best td{background:transparent;border:0}
+  .calculator-page .results-table tr.best td:first-child{padding:0}
+  .calculator-page .results-table tr.best td:first-child::before{position:static;display:block;width:max-content;margin-bottom:8px;transform:none;background:#d99a00;color:#102d4b}
+  .calculator-page .results-table tr.best .freight-estimate{color:#fff}
+  .calculator-page .results-table .empty-result{grid-column:1/-1;color:#fff!important;background:transparent!important;border:0!important}
+  .calculator-page .estimate-action-buttons{justify-content:flex-start;flex-wrap:wrap}
+  .calculator-page .estimate-action{min-height:44px}
+}

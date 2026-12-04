@@ -64,6 +64,7 @@
         value="{{ form.username.value|default_if_none:'' }}"
         placeholder="Email or username"
         autocomplete="username"
+        data-uppercase="true"
         autofocus
         required
       >
@@ -95,5 +96,6 @@
     </footer>
   </section>
 </main>
+<script src="{% static 'js/credentials.js' %}" defer></script>
 </body>
 </html>

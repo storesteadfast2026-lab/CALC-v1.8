@@ -3,14 +3,32 @@ import json
 from django.contrib import admin
 from django.utils.html import format_html
 
-from .models import AuditEvent
+from .models import AuditEvent, UserActivity
+
+
+class EventTypeFilter(admin.SimpleListFilter):
+    title = 'event type'
+    parameter_name = 'event_type'
+
+    def lookups(self, request, model_admin):
+        return [
+            (value, value)
+            for value in model_admin.get_queryset(request)
+            .order_by('event_type').values_list('event_type', flat=True).distinct()
+        ]
+
+    def queryset(self, request, queryset):
+        if self.value():
+            return queryset.filter(event_type=self.value())
+        return queryset
 
 
 @admin.register(AuditEvent)
 class AuditEventAdmin(admin.ModelAdmin):
-    list_display = ('created_at', 'event_type', 'severity', 'actor', 'client', 'external_file', 'message_short')
-    list_filter = ('severity', 'event_type', 'client', 'created_at')
-    search_fields = ('event_type', 'message', 'request_id', 'metadata')
+    list_display = ('created_at', 'event_type', 'severity', 'actor', 'ip_address', 'client', 'external_file', 'message_short')
+    list_filter = ('severity', EventTypeFilter, 'client', 'created_at')
+    search_fields = ('actor__username', 'ip_address', 'event_type', 'message', 'request_id', 'metadata')
+    list_select_related = ('actor', 'client', 'external_file')
     readonly_fields = (
         'actor', 'client', 'external_file', 'event_type', 'severity', 'message_display',
         'metadata_display', 'ip_address', 'request_id', 'created_at',
@@ -29,6 +47,9 @@ class AuditEventAdmin(admin.ModelAdmin):
     )
     date_hierarchy = 'created_at'
     ordering = ('-created_at',)
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).exclude(event_type__startswith='USER_')
 
     @admin.display(description='Message')
     def message_display(self, obj):
@@ -86,3 +107,30 @@ class AuditEventAdmin(admin.ModelAdmin):
         if not change:
             return
         super().save_model(request, obj, form, change)
+
+
+@admin.register(UserActivity)
+class UserActivityAdmin(AuditEventAdmin):
+    list_display = ('created_at', 'actor', 'event_type', 'ip_address', 'severity', 'message_short')
+    list_filter = (
+        'created_at', ('actor', admin.RelatedOnlyFieldListFilter),
+        EventTypeFilter, 'severity',
+    )
+    list_select_related = ('actor',)
+    fieldsets = (
+        (None, {'fields': (
+            'created_at', 'actor', 'event_type', 'severity', 'ip_address', 'message_display',
+        )}),
+        ('Request details', {'fields': ('metadata_display', 'request_id')}),
+    )
+
+    def get_queryset(self, request):
+        return admin.ModelAdmin.get_queryset(self, request).filter(event_type__startswith='USER_')
+
+    def has_view_permission(self, request, obj=None):
+        # Keep the existing audit permission boundary; no extra permissions
+        # are silently granted to calculator users or customer accounts.
+        return request.user.has_perm('audit.view_auditevent')
+
+    def has_module_permission(self, request):
+        return self.has_view_permission(request)

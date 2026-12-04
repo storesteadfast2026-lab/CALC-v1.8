@@ -49,6 +49,13 @@ class CalculatorLoginView(LoginView):
         try:
             get_calculator_profile(form.get_user())
         except CalculatorAccessDenied:
+            from apps.audit.activity import record_activity
+
+            record_activity(
+                self.request, 'USER_LOGIN_DENIED',
+                'Sign-in denied: account has no calculator access.',
+                actor=form.get_user(), severity='WARNING',
+            )
             form.add_error(None, GENERIC_LOGIN_ERROR)
             return self.form_invalid(form)
 

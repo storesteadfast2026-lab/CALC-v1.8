@@ -1,8 +1,58 @@
 from django.contrib import admin
 from django.utils.html import format_html
+from django.core.exceptions import PermissionDenied
+from django.http import HttpResponseRedirect
+from django.urls import reverse
 
 from .forms import CalculatorUserProfileAdminForm
-from .models import CalculatorUserProfile
+from .models import CalculatorUserProfile, InterfaceSettings
+from django.db.models import Q
+from apps.clients.models import Client
+from .credentials import UppercaseAdminPasswordChangeForm
+
+
+@admin.register(InterfaceSettings)
+class InterfaceSettingsAdmin(admin.ModelAdmin):
+    fields = ('enter_moves_to_next_field', 'autosave_enabled', 'autosave_minutes')
+
+    def changelist_view(self, request, extra_context=None):
+        if not self.has_view_or_change_permission(request):
+            raise PermissionDenied
+        return HttpResponseRedirect(reverse(
+            'admin:authentication_gateway_interfacesettings_change',
+            args=(1,), current_app=self.admin_site.name,
+        ))
+
+    def has_module_permission(self, request):
+        return is_django_administrator(request.user)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def has_view_permission(self, request, obj=None):
+        return is_django_administrator(request.user)
+
+    def has_change_permission(self, request, obj=None):
+        return is_django_administrator(request.user)
+
+
+class CustomerCodeFilter(admin.SimpleListFilter):
+    title = 'Customer code'
+    parameter_name = 'customer_code'
+
+    def lookups(self, request, model_admin):
+        return [(code, code) for code in Client.objects.order_by('code').values_list('code', flat=True)]
+
+    def queryset(self, request, queryset):
+        if not self.value():
+            return queryset
+        return queryset.filter(
+            Q(calculator_profile__client__code=self.value()) |
+            Q(calculator_profile__allowed_clients__code=self.value())
+        ).distinct()
 
 
 @admin.register(CalculatorUserProfile)
@@ -36,12 +86,15 @@ class CalculatorUserProfileAdmin(admin.ModelAdmin):
 # USER_ADMIN_INTEGRATION_0727.0802
 from django.contrib.auth import get_user_model as _get_user_model
 from django.contrib.auth.admin import UserAdmin as _DjangoUserAdmin
+from django.contrib.auth.admin import GroupAdmin as _DjangoGroupAdmin
+from django.contrib.auth.models import Group
 from django.contrib.admin.sites import NotRegistered as _NotRegistered
 
 from .forms import STHUserChangeForm, STHUserCreationForm
 from .services import (
     ADMINISTRATORS_GROUP,
     configure_user_from_primary_group,
+    is_django_administrator,
     primary_access_group_for,
 )
 
@@ -117,6 +170,7 @@ except _NotRegistered:
 
 @admin.register(_User)
 class STHUserAdmin(_DjangoUserAdmin):
+    change_password_form = UppercaseAdminPasswordChangeForm
     """Group-based account and calculator-access administration."""
 
     form = STHUserChangeForm
@@ -188,9 +242,12 @@ class STHUserAdmin(_DjangoUserAdmin):
         'calculator_clients',
         'admin_level',
         'last_login',
+        'date_joined',
     )
     list_display_links = ('username', 'email')
     list_filter = (
+        CustomerCodeFilter,
+        'date_joined',
         CalculatorProfileStatusFilter,
         CalculatorRoleFilter,
         CalculatorScopeFilter,
@@ -211,10 +268,18 @@ class STHUserAdmin(_DjangoUserAdmin):
     ordering = ('username',)
     list_per_page = 50
 
+    def get_fieldsets(self, request, obj=None):
+        fieldsets = super().get_fieldsets(request, obj)
+        if request.user.is_superuser:
+            return (*fieldsets, ('Super User access', {'fields': ('is_superuser',)}))
+        return fieldsets
+
     def get_queryset(self, request):
+        queryset = super().get_queryset(request)
+        if not request.user.is_superuser:
+            queryset = queryset.filter(is_superuser=False)
         return (
-            super()
-            .get_queryset(request)
+            queryset
             .select_related('calculator_profile', 'calculator_profile__client')
             .prefetch_related('calculator_profile__allowed_clients', 'groups')
             .distinct()
@@ -323,6 +388,8 @@ class STHUserAdmin(_DjangoUserAdmin):
         )
 
     def save_model(self, request, obj, form, change):
+        if obj.is_superuser:
+            obj.is_staff = True
         super().save_model(request, obj, form, change)
         if obj.is_superuser:
             return
@@ -333,17 +400,42 @@ class STHUserAdmin(_DjangoUserAdmin):
         )
 
     def has_module_permission(self, request):
-        return request.user.is_active and request.user.is_superuser
+        return is_django_administrator(request.user)
 
     def has_view_permission(self, request, obj=None):
-        return request.user.is_active and request.user.is_superuser
+        return is_django_administrator(request.user) and (
+            obj is None or not obj.is_superuser or request.user.is_superuser
+        )
 
     def has_add_permission(self, request):
-        return request.user.is_active and request.user.is_superuser
+        return is_django_administrator(request.user)
 
     def has_change_permission(self, request, obj=None):
-        return request.user.is_active and request.user.is_superuser
+        return self.has_view_permission(request, obj)
 
     def has_delete_permission(self, request, obj=None):
         return request.user.is_active and request.user.is_superuser
+
+
+admin.site.unregister(Group)
+
+
+@admin.register(Group)
+class ProtectedGroupAdmin(_DjangoGroupAdmin):
+    """Group permissions can only be managed by an active Super User."""
+
+    def has_module_permission(self, request):
+        return request.user.is_active and request.user.is_superuser
+
+    def has_view_permission(self, request, obj=None):
+        return self.has_module_permission(request)
+
+    def has_add_permission(self, request):
+        return self.has_module_permission(request)
+
+    def has_change_permission(self, request, obj=None):
+        return self.has_module_permission(request)
+
+    def has_delete_permission(self, request, obj=None):
+        return self.has_module_permission(request)
 

@@ -1,0 +1,76 @@
+"""Request metadata shared by activity, import and estimate audit records."""
+
+import logging
+from functools import lru_cache
+from ipaddress import ip_address, ip_network
+from uuid import uuid4
+
+from django.conf import settings
+
+logger = logging.getLogger(__name__)
+
+
+@lru_cache(maxsize=16)
+def trusted_proxy_networks(values):
+    networks = []
+    for value in values:
+        try:
+            networks.append(ip_network(value))
+        except ValueError:
+            logger.error('Invalid AUDIT_TRUSTED_PROXY_NETWORKS entry: %s', value)
+    return tuple(networks)
+
+
+def _address(value):
+    try:
+        return ip_address(str(value).strip())
+    except ValueError:
+        return None
+
+
+def get_request_ip(request):
+    if request is None:
+        return None
+    peer = _address(request.META.get('REMOTE_ADDR', ''))
+    if peer is None:
+        return None
+    networks = trusted_proxy_networks(tuple(settings.AUDIT_TRUSTED_PROXY_NETWORKS))
+
+    def trusted(address):
+        return any(address in network for network in networks)
+
+    # Only a configured proxy may supply a forwarded client address. Walk from
+    # the socket peer backwards so a client-supplied prefix cannot spoof the IP.
+    if trusted(peer):
+        forwarded = request.META.get('HTTP_X_FORWARDED_FOR', '')
+        if forwarded:
+            chain = [_address(value) for value in forwarded.split(',')]
+            if any(address is None for address in chain):
+                return str(peer)
+            for address in reversed(chain):
+                if not trusted(peer):
+                    break
+                peer = address
+    return str(peer)
+
+
+def request_id(request):
+    if not getattr(request, '_audit_request_id', None):
+        request._audit_request_id = uuid4().hex
+    return request._audit_request_id
+
+
+def request_metadata(request):
+    match = getattr(request, 'resolver_match', None)
+    return {
+        'method': request.method,
+        'view': match.view_name if match else '(unmatched)',
+        # Route patterns describe the action without saving tokens, search
+        # terms, arbitrary URL contents, request bodies or query strings.
+        'route': str(match.route) if match else '(unmatched)',
+        'objects': {
+            key: str(value)[:128]
+            for key, value in (match.kwargs.items() if match else [])
+            if key in {'object_id', 'pk', 'reference'}
+        },
+    }

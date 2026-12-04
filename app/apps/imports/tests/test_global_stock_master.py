@@ -168,7 +168,8 @@ class GlobalStockMasterTests(TestCase):
         for value in ('SERIAL-A1', 'SERIAL-A2', 'SERIAL-B', 'UNKNOWN', 'UNLINKED', '000123', '-0.125000', '3.000001'):
             self.assertIn(value, body)
         self.assertEqual(
-            [q['sql'] for q in queries if q['sql'].lstrip().upper().startswith(('INSERT', 'UPDATE', 'DELETE', 'REPLACE'))],
+            [q['sql'] for q in queries if q['sql'].lstrip().upper().startswith(('INSERT', 'UPDATE', 'DELETE', 'REPLACE'))
+             and not (q['sql'].startswith('INSERT INTO "audit_auditevent"') and "'USER_ACTIVITY'" in q['sql'])],
             [],
         )
         self.assertNotContains(response, '>Apply<')
@@ -282,7 +283,8 @@ class GlobalStockMasterTests(TestCase):
         self.assertIn('UNLINKED', body)
         self.assertIn('SERIAL', str(before_stock))
         self.assertEqual(
-            [q['sql'] for q in statements if q['sql'].lstrip().upper().startswith(('INSERT', 'UPDATE', 'DELETE', 'REPLACE'))], [],
+            [q['sql'] for q in statements if q['sql'].lstrip().upper().startswith(('INSERT', 'UPDATE', 'DELETE', 'REPLACE'))
+             and not (q['sql'].startswith('INSERT INTO "audit_auditevent"') and "'USER_ACTIVITY'" in q['sql'])], [],
         )
         self.assertEqual(list(Product.objects.order_by('pk').values()), before_products)
         self.assertEqual(list(stock.source_rows.order_by('pk').values()), before_stock)
@@ -362,7 +364,8 @@ class GlobalStockMasterTests(TestCase):
         self.assertNotIn('<script>alert(1)</script>', body)
         self.assertIn('&lt;script&gt;', body)
         self.assertEqual(
-            [q['sql'] for q in statements if q['sql'].lstrip().upper().startswith(('INSERT', 'UPDATE', 'DELETE', 'REPLACE'))], []
+            [q['sql'] for q in statements if q['sql'].lstrip().upper().startswith(('INSERT', 'UPDATE', 'DELETE', 'REPLACE'))
+             and not (q['sql'].startswith('INSERT INTO "audit_auditevent"') and "'USER_ACTIVITY'" in q['sql'])], []
         )
         self.assertEqual(list(Product.objects.order_by('pk').values()), before_products)
         self.assertEqual(list(stock.source_rows.order_by('pk').values()), before_stock)
@@ -500,6 +503,7 @@ class GlobalStockMasterTests(TestCase):
             if query['sql'].lstrip().upper().startswith(
                 ('INSERT', 'UPDATE', 'DELETE', 'REPLACE')
             )
+            and not (query['sql'].startswith('INSERT INTO "audit_auditevent"') and "'USER_ACTIVITY'" in query['sql'])
         ]
         self.assertEqual(writes, [])
         self.assertNotContains(response, '>Apply<')

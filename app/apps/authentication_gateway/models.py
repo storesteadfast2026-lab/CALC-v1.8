@@ -2,6 +2,30 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
+from django.core.validators import MinValueValidator, MaxValueValidator
+
+
+class InterfaceSettings(models.Model):
+    """One shared configuration for the administration interface."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    enter_moves_to_next_field = models.BooleanField(
+        default=True,
+        help_text='Enter moves to the next editable text field in Administration without saving. Reload open pages after changing this option.',
+    )
+    autosave_enabled = models.BooleanField(default=True)
+    autosave_minutes = models.PositiveSmallIntegerField(
+        default=5, validators=[MinValueValidator(1), MaxValueValidator(120)],
+        help_text='Minutes between automatic saves of existing records (1–120).',
+    )
+
+    class Meta:
+        verbose_name = 'Interface settings'
+        verbose_name_plural = 'Interface settings'
+        constraints = [models.CheckConstraint(condition=Q(id=1), name='one_interface_settings')]
+
+    def __str__(self):
+        return 'Interface settings'
 
 
 class CalculatorUserProfile(models.Model):

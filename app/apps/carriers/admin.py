@@ -6,7 +6,7 @@ from django.contrib.admin.templatetags.admin_list import result_headers
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, router, transaction
 from django.forms import TextInput, modelform_factory
-from django.http import HttpResponseRedirect
+from django.http import HttpResponseRedirect, JsonResponse
 from django.utils.crypto import constant_time_compare, salted_hmac
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
@@ -56,6 +56,15 @@ class CarrierAdmin(admin.ModelAdmin):
 
     @method_decorator(csrf_protect)
     def changelist_view(self, request, extra_context=None):
+        autosave = request.headers.get('X-Admin-Autosave') == '1'
+        if autosave:
+            if any(key.startswith('new-service-') for key in request.POST):
+                return JsonResponse({'error': 'New services require Save.'}, status=400)
+            data = request.POST.copy()
+            for key in ('action', 'select_across', 'index', '_selected_action'):
+                data.pop(key, None)
+            data['_save'] = '1'
+            request.POST = data
         response = super().changelist_view(request, extra_context)
         context = getattr(response, 'context_data', None)
         if not context or 'cl' not in context:
@@ -94,6 +103,8 @@ class CarrierAdmin(admin.ModelAdmin):
                 snapshot = self.row_snapshot(carriers, services_by_carrier)
                 if saving:
                     if not constant_time_compare(snapshot, request.POST.get('carrier_snapshot', '')):
+                        if autosave:
+                            return JsonResponse({'error': 'The list changed elsewhere. Reload and review.'}, status=409)
                         self.message_user(request, 'The list changed. Review the current values and try again.', messages.WARNING)
                         return HttpResponseRedirect(request.get_full_path())
                 rows, forms = self.editable_rows(
@@ -115,6 +126,8 @@ class CarrierAdmin(admin.ModelAdmin):
                                 else:
                                     model_admin.log_change(request, obj, message)
                                 changed += 1
+                        if autosave:
+                            return JsonResponse({'saved': True, 'snapshot': self.row_snapshot(carriers, services_by_carrier)})
                         self.message_user(request, 'Changes saved.' if changed else 'No changes to save.', messages.SUCCESS)
                         return HttpResponseRedirect(request.get_full_path())
         except IntegrityError:
@@ -122,6 +135,8 @@ class CarrierAdmin(admin.ModelAdmin):
                 raise
             error = 'A database conflict prevented saving. Review the codes and try again.'
 
+        if autosave:
+            return JsonResponse({'error': error or 'Not saved. Use Save to review validation errors.'}, status=422)
         context.update(
             carrier_rows=rows,
             carrier_headers=list(result_headers(changelist)),
