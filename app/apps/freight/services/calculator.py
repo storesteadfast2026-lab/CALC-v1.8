@@ -214,6 +214,21 @@ class FreightCalculatorService:
     Calculator -> CalcLines -> FuelSurcharge -> ZONES -> RATES -> BrokerTotals.
     """
 
+    audit_trace = None
+
+    def _audit_service(self, cfg):
+        if self.audit_trace is None:
+            return None
+        entry = {
+            'carrier': cfg.carrier_service.carrier.code,
+            'service': cfg.carrier_service.service_code,
+            'config_id': cfg.pk,
+            'outcome': 'Not completed',
+            'rows': [],
+        }
+        self.audit_trace.append(entry)
+        return entry
+
     def calculate(self, request: FreightRequest) -> list[FreightResult]:
         self.last_warnings = []
         client = resolve_client(request.client_code)
@@ -245,19 +260,36 @@ class FreightCalculatorService:
             )
 
         for cfg in configs:
+            audit = self._audit_service(cfg)
             diagnostic = self._carrier_status(cfg, request, consolidated)
             if diagnostic != 'L':
+                if audit is not None:
+                    audit['outcome'] = 'Ineligible for this shipment'
                 continue
 
             carrier = cfg.carrier_service.carrier
             carrier_service = cfg.carrier_service
             zone_data = self._resolve_zone_for_config(client, cfg, request)
             if zone_data is None:
+                if audit is not None:
+                    audit['outcome'] = 'No matching zone'
                 continue
 
             weight = self._chargeable_weight_for_config(cfg, consolidated)
             rate = self._resolve_rate_for_config(client, cfg, zone_data, consolidated.freight_type_for_rate, weight)
+            if audit is not None:
+                audit.update(
+                    **zone_data, actual_weight=consolidated.weight_total_kg,
+                    cubic=consolidated.cubic_total_m3, chargeable_weight=weight,
+                    cubic_factor=cfg.cubic_conversion,
+                    sources={
+                        'Workbook': self._source_version(operational_source),
+                        'Fuel': self._source_version(cfg.fuel_data_file),
+                    },
+                )
             if rate is None:
+                if audit is not None:
+                    audit['outcome'] = 'No matching rate'
                 continue
 
             unit_count = consolidated.pallet_count + consolidated.carton_count
@@ -270,6 +302,8 @@ class FreightCalculatorService:
                               if cfg.overlength_enabled else Decimal('0'))
             except OverlengthNotConfigured as exc:
                 logger.error('Service not quoted: %s', exc)
+                if audit is not None:
+                    audit.update(outcome='Overlength rate unavailable', reasons=[str(exc)])
                 continue
             handling = cfg.fixed_handling_charge if cfg.warehouse_handling_enabled else Decimal('0')
             fuel = freight_base * (cfg.fuel_levy + cfg.extra_surcharge)
@@ -288,6 +322,26 @@ class FreightCalculatorService:
             uprate_amount = subtotal_before_uprate * cfg.uprate
             total_before_display = subtotal_before_uprate + uprate_amount + handling
             estimate = self._final_estimate_for_config(cfg, total_before_display)
+            if audit is not None:
+                audit.update(outcome='Complete', total=estimate, unrounded_total=total_before_display)
+                audit['rows'].append({
+                    'name': 'Freight base', 'outcome': 'Applied' if freight_base else 'Zero charge',
+                    'row': rate.source_row, 'break': rate.weight_break, 'condition': rate.lookup_key,
+                    'card': cfg.ratecard, 'rate': rate.per_kg, 'basic': rate.basic_charge,
+                    'minimum': rate.minimum_charge, 'amount': freight_base,
+                })
+                self._audit_charges(audit, {
+                    'Overweight': rate.overweight_charge, 'Overlength': overlength,
+                    'Tailgate': tailgate_fee, 'Hand unload': hand_unload,
+                    'Remote': rate.remote_charge, 'Offshore': rate.offshore_charge,
+                    'General fee': teamtas_general_fee,
+                })
+                audit['rows'].append({
+                    'name': 'Fuel and extra surcharge', 'amount': fuel,
+                    'outcome': 'Applied' if fuel else 'Zero charge',
+                    'rate': cfg.fuel_levy + cfg.extra_surcharge, 'fuel_base': freight_base,
+                })
+                self._audit_charges(audit, {'Uprate': uprate_amount, 'Handling': handling})
 
             results.append(FreightResult(
                 carrier=carrier.code,
@@ -333,11 +387,24 @@ class FreightCalculatorService:
         results = []
         rates_source, zones_source = engine.pair
         for cfg in configs:
+            audit = self._audit_service(cfg)
             if not engine.supports(cfg):
+                if audit is not None:
+                    audit['outcome'] = 'Outside operational rate-card scope'
                 continue
             if self._carrier_status(cfg, request, consolidated) != 'L':
+                if audit is not None:
+                    audit['outcome'] = 'Ineligible for this shipment'
                 continue
-            walked, warning = engine.quote(cfg, request, consolidated)
+            if audit is None:
+                walked, warning = engine.quote(cfg, request, consolidated)
+            else:
+                audit['sources'] = {
+                    'Rates': self._source_version(rates_source),
+                    'Zones': self._source_version(zones_source),
+                    'Fuel': self._source_version(engine.fuel_source),
+                }
+                walked, warning = engine.quote(cfg, request, consolidated, audit=audit)
             if warning:
                 self.last_warnings.append(warning)
             if walked is None:
@@ -357,13 +424,23 @@ class FreightCalculatorService:
                     'status': 'OVERLENGTH_NOT_CONFIGURED',
                     'message': f'No automatic quote was produced: {exc}',
                 })
+                if audit is not None:
+                    audit['outcome'] = 'Overlength rate unavailable'
+                    audit.setdefault('reasons', []).append(str(exc))
                 continue
             subtotal_before_uprate = raw_total + overlength
             uprate_amount = subtotal_before_uprate * cfg.uprate
             handling = cfg.fixed_handling_charge if cfg.warehouse_handling_enabled else Decimal('0')
-            estimate = self._final_estimate_for_config(
-                cfg, subtotal_before_uprate + uprate_amount + handling,
-            )
+            total_before_display = subtotal_before_uprate + uprate_amount + handling
+            estimate = self._final_estimate_for_config(cfg, total_before_display)
+            if audit is not None:
+                audit.update(
+                    outcome='Provisional' if is_provisional else 'Complete',
+                    total=estimate, unrounded_total=total_before_display,
+                )
+                self._audit_charges(audit, {
+                    'Overlength': overlength, 'Uprate': uprate_amount, 'Handling': handling,
+                })
             results.append(FreightResult(
                 carrier=carrier.code,
                 service=cfg.carrier_service.service_code,
@@ -395,6 +472,13 @@ class FreightCalculatorService:
                 },
             ))
         return sorted(results, key=lambda result: result.estimate_ex_gst)
+
+    @staticmethod
+    def _audit_charges(audit, charges):
+        audit['rows'].extend(
+            {'name': name, 'amount': amount, 'outcome': 'Applied' if amount else 'Zero charge'}
+            for name, amount in charges.items()
+        )
 
     @staticmethod
     def _source_version(source):

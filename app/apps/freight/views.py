@@ -195,6 +195,7 @@ def product_autocomplete(request: HttpRequest):
 @calculator_access_required
 def calculate_freight(request: HttpRequest, include_carrier_names=False):
     started_at = monotonic()
+    origin_id = None
     attempt = CalculationAttempt(
         reference=uuid4(), version=settings.APP_VERSION,
         outcome=CalculationAttempt.Outcome.INVALID, stage='parse_request',
@@ -214,6 +215,7 @@ def calculate_freight(request: HttpRequest, include_carrier_names=False):
             client_code,
         )
         attempt.client_code = client.code
+        origin_id = payload.get('from_address_id')
         attempt.destination = ' '.join(
             value.strip()[:50]
             for field in ('suburb', 'state', 'postcode')
@@ -223,7 +225,11 @@ def calculate_freight(request: HttpRequest, include_carrier_names=False):
         req = build_authorized_freight_request(client, payload)
         attempt.stage = 'calculate_rates'
         calculator = FreightCalculatorService()
+        calculator.audit_trace = attempt.trace
         results = calculator.calculate(req)
+        attempt.destination = ' '.join(
+            str(value).strip()[:50] for value in (req.suburb, req.state, req.postcode) if value
+        )
         attempt.stage = 'build_response'
         names = carrier_names(result.carrier for result in results) if include_carrier_names else {}
         include_details = (
@@ -278,6 +284,15 @@ def calculate_freight(request: HttpRequest, include_carrier_names=False):
         }, status=500)
     finally:
         attempt.duration_ms = round((monotonic() - started_at) * 1000)
+        if isinstance(origin_id, str) and origin_id.isascii() and origin_id.isdecimal() and len(origin_id) <= 19:
+            origin_id = int(origin_id)
+        if type(origin_id) is int and 0 < origin_id < 2**63:
+            try:
+                with transaction.atomic():
+                    origin = FromAddress.objects.filter(client=client, pk=origin_id).first()
+                    attempt.origin = str(origin) if origin else ''
+            except DatabaseError:
+                logger.exception('Could not record calculation origin reference=%s', attempt.reference)
         try:
             with transaction.atomic():
                 attempt.save()

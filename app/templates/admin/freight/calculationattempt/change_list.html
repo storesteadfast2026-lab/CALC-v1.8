@@ -1,9 +1,74 @@
 {% extends "admin/change_list.html" %}
-{% load i18n %}
+{% load i18n static %}
+{% block extrastyle %}
+  {{ block.super }}
+  {% if not audit_activity %}<link rel="stylesheet" href="{% static 'freight/admin/route-matrix.css' %}">{% endif %}
+{% endblock %}
+{% block extrahead %}
+  {{ block.super }}
+  {% if not audit_activity %}<script src="{% static 'freight/admin/route-matrix.js' %}" defer></script>{% endif %}
+{% endblock %}
 {% block breadcrumbs %}
 <div class="breadcrumbs">
   <a href="{% url 'admin:index' %}">{% translate 'Home' %}</a>
   &rsaquo; <a href="{% url 'admin:app_list' app_label='audit' %}">Audit</a>
   &rsaquo; {{ cl.opts.verbose_name_plural }}
 </div>
+{% endblock %}
+
+{% block search %}
+  {% url 'admin:freight_calculationattempt_changelist' as matrix_url %}
+  {% url 'admin:freight_calculationattempt_activity' as activity_url %}
+  <nav aria-label="Calculation history views" style="padding: 0 0 1rem">
+    <a href="{{ matrix_url }}{% if cl.query %}?q={{ cl.query|urlencode }}{% endif %}"{% if not audit_activity %} aria-current="page"{% endif %}>Route matrix</a>
+    &nbsp; &middot; &nbsp;
+    <a href="{{ activity_url }}{% if cl.query %}?q={{ cl.query|urlencode }}{% endif %}"{% if audit_activity %} aria-current="page"{% endif %}>Calculation activity</a>
+  </nav>
+  <div id="toolbar">
+    <form id="changelist-search" method="get" role="search">
+      <label for="searchbar">Route / destination</label>
+      <input id="searchbar" type="search" name="q" value="{{ cl.query }}" placeholder="Origin, destination or postcode" size="32">
+      <input type="submit" value="Search">
+      {% if cl.query %}<a href="?">Clear</a>{% endif %}
+    </form>
+  </div>
+  <p>Last 14 days &middot; All charges &middot; All outcomes</p>
+{% endblock %}
+
+{% block result_list %}
+  {% if audit_activity %}
+    {{ block.super }}
+  {% else %}
+    <div class="results">
+      <table style="width:100%">
+        <thead>
+          <tr><th scope="col">Route / destination</th><th scope="col">Calculated at</th><th scope="col">Client</th><th scope="col">Outcome</th><th scope="col">Reference</th></tr>
+        </thead>
+        {% for attempt in cl.result_list %}
+          <tbody>
+            <tr>
+              <th scope="row">{% if attempt.origin %}{{ attempt.origin }} &rarr; {% endif %}{{ attempt.destination|default:"Route unavailable" }}</th>
+              <td>{{ attempt.created_at }}</td><td>{{ attempt.client_code|default:"—" }}</td><td>{{ attempt.get_outcome_display }}</td>
+              <td><a href="{% url 'admin:freight_calculationattempt_change' attempt.pk %}">{{ attempt.reference }}</a></td>
+            </tr>
+            <tr>
+              <td colspan="5">
+                {% if attempt.error_message %}<p>{{ attempt.error_message }}</p>{% endif %}
+                {% if attempt.trace %}
+                  <details{% if forloop.first %} open{% endif %}>
+                    <summary>View carriers, charges and rule outcomes ({{ attempt.trace|length }} services)</summary>
+                    {% include "admin/freight/calculationattempt/matrix_trace.html" with attempt=attempt open_first=forloop.first only %}
+                  </details>
+                {% else %}
+                  <span>No charge trace was recorded for this calculation.</span>
+                {% endif %}
+              </td>
+            </tr>
+          </tbody>
+        {% empty %}
+          <tbody><tr><td colspan="5">No calculations match this search in the last 14 days.</td></tr></tbody>
+        {% endfor %}
+      </table>
+    </div>
+  {% endif %}
 {% endblock %}

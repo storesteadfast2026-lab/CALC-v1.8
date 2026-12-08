@@ -436,7 +436,7 @@ function renderFreightResult(result,index){
   const provisional=String(result.quote_status||'').toUpperCase()==='PROVISIONAL';
   const rateStatus=provisional?'Provisional':'Complete';
   const statusClass=provisional?'rate-status-provisional':'rate-status-complete';
-  return `<tr class="${index===0?'best':''}"><td>${escapeHtml(result.carrier_name || result.carrier)}</td><td>${escapeHtml(result.service)}</td><td class="rate-status"><span class="${statusClass}">${rateStatus}</span></td><td class="freight-estimate">$${formatNumber(result.estimate_ex_gst)}</td></tr>`;
+  return `<tr class="${index===0?'best':''}"><td>${escapeHtml(result.carrier)}</td><td>${escapeHtml(result.service)}</td><td class="rate-status"><span class="${statusClass}">${rateStatus}</span></td><td class="freight-estimate">$${formatNumber(result.estimate_ex_gst)}</td></tr>`;
 }
 async function calculate(){
   const status=document.getElementById('calc_status');

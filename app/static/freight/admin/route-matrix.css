@@ -1,0 +1,74 @@
+.route-matrix table {
+    width: 100%;
+}
+
+.route-matrix-toggle {
+    background: transparent;
+    border: 0;
+    color: var(--link-fg);
+    cursor: pointer;
+    font: inherit;
+    font-weight: 600;
+    padding: 0;
+    text-align: start;
+}
+
+.route-matrix-toggle::before {
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    content: "";
+    display: inline-block;
+    height: .4em;
+    margin: 0 .55em .1em .15em;
+    transform: rotate(-45deg);
+    width: .4em;
+}
+
+.route-matrix-toggle[aria-expanded="true"]::before {
+    transform: rotate(45deg);
+}
+
+.route-matrix-toggle:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+}
+
+.route-matrix-detail[hidden] {
+    display: none;
+}
+
+.route-matrix-panel {
+    background: var(--body-bg);
+    border: 1px solid var(--hairline-color);
+    border-inline-start: 3px solid var(--link-fg);
+    margin: .25rem .5rem .5rem;
+    padding: .8rem 1rem;
+}
+
+.route-matrix-panel .results {
+    overflow-x: auto;
+}
+
+.route-matrix-panel details {
+    margin-block: .75rem .25rem;
+}
+
+.route-matrix summary {
+    cursor: pointer;
+}
+
+.route-matrix-panel summary {
+    color: var(--link-fg);
+    font-weight: 600;
+}
+
+.route-matrix .route-matrix-amount {
+    text-align: end;
+    white-space: nowrap;
+}
+
+.route-matrix-panel tfoot th,
+.route-matrix-panel tfoot td {
+    background: var(--darkened-bg);
+    font-weight: 600;
+}

@@ -172,11 +172,20 @@ class FreightUserAccessTests(TestCase):
         audit_app, = audit_index.context['app_list']
         self.assertIn(admin_url, [model['admin_url'] for model in audit_app['models']])
         self.assertNotIn('freight', [app['app_label'] for app in audit_index.context['available_apps']])
-        admin_response = self.client.get(admin_url, {'q': reference})
+        admin_response = self.client.get(admin_url, {'q': 'Perth'})
+        self.assertContains(admin_response, 'Route / destination')
         self.assertContains(admin_response, reference)
         self.assertContains(admin_response, attempt.error_message, html=True)
+        self.assertNotContains(self.client.get(admin_url, {'q': 'Adelaide'}), reference)
+        activity_url = reverse('admin:freight_calculationattempt_activity')
+        self.assertContains(self.client.get(activity_url, {'q': 'Perth'}), reference)
+        detail_url = reverse('admin:freight_calculationattempt_change', args=[attempt.pk])
+        self.assertContains(self.client.get(detail_url), reference)
         CalculationAttempt.objects.filter(pk=attempt.pk).update(created_at=timezone.now() - timedelta(days=8))
+        self.assertContains(self.client.get(admin_url), reference)
+        CalculationAttempt.objects.filter(pk=attempt.pk).update(created_at=timezone.now() - timedelta(days=15))
         self.assertNotContains(self.client.get(admin_url), reference)
+        self.assertNotContains(self.client.get(activity_url), reference)
 
     @patch('apps.freight.views.FreightCalculatorService.calculate', return_value=[])
     def test_enabled_cubic_margin_accepts_any_whole_number_from_zero_to_twenty(self, mocked_calculate):

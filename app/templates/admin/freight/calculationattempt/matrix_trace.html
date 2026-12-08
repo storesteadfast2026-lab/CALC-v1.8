@@ -1,0 +1,30 @@
+{% load calculation_trace %}
+<div class="results route-matrix">
+  <table class="route-matrix-services">
+    <thead>
+      <tr>
+        <th scope="col">Carrier / service</th><th scope="col">Zone / subzone</th>
+        <th scope="col">Outcome</th><th scope="col" class="route-matrix-amount">Estimate ex GST</th>
+      </tr>
+    </thead>
+    {% for option in attempt.trace %}
+        <tbody>
+          <tr class="route-matrix-service">
+            <th scope="row">
+                <button type="button" class="route-matrix-toggle" aria-controls="route-service-{{ attempt.pk }}-{{ forloop.counter }}" aria-expanded="{% if open_first and forloop.first %}true{% else %}false{% endif %}">
+                  {{ option.carrier }} <span>/ {{ option.service }}</span>
+                </button>
+            </th>
+            <td>{{ option.zone|default:"—" }}{% if option.subzone %} / {{ option.subzone }}{% endif %}</td>
+            <td>{{ option.outcome }}</td>
+            <td class="route-matrix-amount">{{ option.total|trace_money }}</td>
+          </tr>
+            <tr class="route-matrix-detail" id="route-service-{{ attempt.pk }}-{{ forloop.counter }}"{% if not open_first or not forloop.first %} hidden{% endif %}>
+              <td colspan="4">
+                {% include "admin/freight/calculationattempt/matrix_service.html" with option=option only %}
+              </td>
+            </tr>
+        </tbody>
+    {% endfor %}
+  </table>
+</div>

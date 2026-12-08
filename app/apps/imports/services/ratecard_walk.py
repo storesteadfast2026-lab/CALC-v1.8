@@ -303,9 +303,10 @@ def _is_freight(line):
 
 
 class _Run:
-    def __init__(self, sources, case):
+    def __init__(self, sources, case, audit=None):
         self.sources = sources
         self.case = case
+        self.audit = audit
         self.path = []
         self.freight = []
         self.extras = []
@@ -318,47 +319,59 @@ class _Run:
         self.zone_card_seen = False
         self.freight_blocked = False
 
-    def hold(self, line, reason, card=None):
+    def hold(self, line, reason, card=None, *, audit_row=None):
         item = {**(_reference(line) if line else {}), 'reason': reason}
         if card is not None:
             item['target_card'] = card
         self.pending.append(item)
+        if audit_row is not None:
+            audit_row.update(outcome='Unresolved', reason=reason)
 
-    def charge(self, line, factor):
+    def charge(self, line, factor, audit_row):
         if line.unit == 'PRICE':
             if 'FUEL' in line.name.upper():
-                self.fuel_lines.append(line)
+                self.fuel_lines.append((line, audit_row))
             else:
-                self.hold(line, 'PRICE_RULE_UNCONFIRMED')
+                self.hold(line, 'PRICE_RULE_UNCONFIRMED', audit_row=audit_row)
             return
         if not (line.rate or line.basic or line.minimum):
             if _is_freight(line) or _is_zone_line(line):
                 self.zero_lines.append(_reference(line))
+                if audit_row is not None:
+                    audit_row.update(outcome='Zero charge', amount=Decimal('0'))
             else:
-                self.hold(line, 'ZERO_PRICE_LINE')
+                self.hold(line, 'ZERO_PRICE_LINE', audit_row=audit_row)
             return
         amount, note = _amount(line, self.case, factor)
         if amount is None:
             self.freight_blocked = self.freight_blocked or _is_freight(line)
-            self.hold(line, note)
+            self.hold(line, note, audit_row=audit_row)
             return
         if amount <= 0:
             self.zero_lines.append(_reference(line))
+            if audit_row is not None:
+                audit_row.update(outcome='Zero charge', amount=Decimal('0'))
             return
         if note:
             self.caveats.add(note)
         target = self.freight if _is_freight(line) else self.extras
         target.append({**_reference(line), 'unit': line.unit, 'rate': line.rate, 'basic': line.basic,
                        'minimum': line.minimum, 'amount': amount})
+        if audit_row is not None:
+            audit_row.update(
+                outcome='Applied',
+                amount=amount,
+                chargeable=self.case.chargeable(factor) if line.unit in {'WTR', 'WTRM'} else None,
+            )
 
 
-def _walk(card, run, trail, factor, via=None):
+def _walk(card, run, trail, factor, via=None, via_audit=None):
     if card in trail:
-        run.hold(via, 'CIRCULAR_REFERENCE', card)
+        run.hold(via, 'CIRCULAR_REFERENCE', card, audit_row=via_audit)
         return
     lines = run.sources.cards.get(card)
     if lines is None:
-        run.hold(via, 'MISSING_CARD', card)
+        run.hold(via, 'MISSING_CARD', card, audit_row=via_audit)
         return
     run.path.append(card)
     for _, group in groupby(lines, key=lambda line: line.break_no):
@@ -368,6 +381,21 @@ def _walk(card, run, trail, factor, via=None):
             if _is_zone_line(line) and not line.run_rate:
                 run.zone_card_seen = True
             outcome, reason = _evaluate(line, run.case, inherited)
+            audit_row = None
+            if run.audit is not None:
+                audit_row = {
+                    **_reference(line), 'condition': line.filter_field,
+                    'from_value': line.from_value, 'to_value': line.to_value,
+                    'greater': line.greater, 'upto': line.upto, 'target_card': line.run_rate,
+                    'unit': line.unit, 'rate': line.rate, 'each': line.each,
+                    'basic': line.basic, 'minimum': line.minimum, 'cubic_factor': inherited,
+                    'outcome': {
+                        NO: 'Discarded', OPTION: 'Not requested', PENDING: 'Unresolved',
+                        YES: 'Linked card' if line.run_rate else 'Matched',
+                    }[outcome],
+                    'reason': reason,
+                }
+                run.audit.append(audit_row)
             if outcome == NO:
                 continue
             if outcome == OPTION:
@@ -381,23 +409,26 @@ def _walk(card, run, trail, factor, via=None):
             if reason:
                 run.caveats.add(reason)
             if line.run_rate:
-                _walk(line.run_rate, run, trail + [card], inherited, via=line)
+                _walk(line.run_rate, run, trail + [card], inherited, via=line, via_audit=audit_row)
             else:
-                run.charge(line, inherited)
+                run.charge(line, inherited, audit_row)
             break
 
 
 def _apply_fuel(run, base):
     fuel = []
-    for line in run.fuel_lines:
+    for line, audit_row in run.fuel_lines:
         rate = run.sources.fuel.get(normalize_ratecard(str(line.master)))
         if rate is None:
-            run.hold(line, 'FUEL_NOT_IN_FILE')
+            run.hold(line, 'FUEL_NOT_IN_FILE', audit_row=audit_row)
             continue
         if rate != line.rate:
             run.warnings.append({'card': line.master, 'reason': 'FUEL_DIFFERS_FROM_RATES_ALL',
                                  'fuel_file': rate, 'rates_all': line.rate})
         fuel.append({**_reference(line), 'unit': line.unit, 'rate': rate, 'amount': rate * base})
+        if audit_row is not None:
+            audit_row.update(outcome='Applied', source_rate=line.rate, rate=rate,
+                             fuel_base=base, amount=fuel[-1]['amount'])
     return fuel
 
 
@@ -425,7 +456,7 @@ def _result(sources, case, status, *, reasons=(), run=None, fuel=(), total=None,
     }
 
 
-def walk_case(sources, case):
+def walk_case(sources, case, *, audit=None):
     """Walk one carrier. ``total`` is only given when every charge is settled."""
     key = (case.carrier, case.service)
     root = ROOTS.get(key)
@@ -435,10 +466,13 @@ def walk_case(sources, case):
     if found is None:
         return _result(sources, case, NO_QUOTE, reasons=[reason])
     case = Case(**{**case.__dict__, 'zone': found[0], 'subzone': found[1]})
-    run = _Run(sources, case)
+    run = _Run(sources, case, audit)
     _walk(root, run, [], Decimal('0'))
     base = sum((item['amount'] for item in run.freight), Decimal('0'))
     if base <= 0:
+        for _, audit_row in run.fuel_lines:
+            if audit_row is not None:
+                audit_row.update(outcome='Not applied', reason='NO_FREIGHT_BASE')
         if run.zero_lines:
             return _result(sources, case, NO_QUOTE, reasons=['ZERO_PRICE'], run=run)
         if run.pending and (run.freight_blocked or not run.zone_card_seen):

@@ -1,0 +1,57 @@
+{% if trace %}
+<div class="results" style="overflow-x:auto">
+  <table style="width:100%">
+    <thead><tr><th scope="col">Carrier / service</th><th scope="col">Zone / subzone</th><th scope="col">Outcome</th><th scope="col">Estimate ex GST</th></tr></thead>
+    {% for option in trace %}
+      <tbody>
+        <tr>
+          <th scope="row">{{ option.carrier }} / {{ option.service }}</th>
+          <td>{{ option.zone|default:"—" }}{% if option.subzone %} / {{ option.subzone }}{% endif %}</td>
+          <td>{{ option.outcome }}</td><td>{% if option.total != None %}${{ option.total }}{% else %}—{% endif %}</td>
+        </tr>
+        {% if option.rows or option.sources or option.reasons %}
+          <tr><td colspan="4">
+            <details{% if charges_only %} open{% endif %}>
+              <summary>{% if charges_only %}Charges and outcomes for {{ option.carrier }} / {{ option.service }}{% else %}Inspect {{ option.carrier }} / {{ option.service }} rules and sources{% endif %}</summary>
+              {% if option.path %}<p>Rate-card path {{ option.path|join:" → " }}</p>{% endif %}
+              {% if option.actual_weight != None %}<p>Actual weight {{ option.actual_weight }} kg &middot; Rated volume {{ option.cubic }} m³{% if option.chargeable_weight != None %} &middot; Chargeable units {{ option.chargeable_weight }}{% endif %}{% if option.cubic_factor != None %} &middot; Cubic conversion {{ option.cubic_factor }}{% endif %}</p>{% endif %}
+              {% if option.reasons %}<p>{{ option.reasons|join:", " }}</p>{% endif %}
+              {% for warning in option.warnings %}<p>Card {{ warning.card }} · {{ warning.reason }} · Fuel file {{ warning.fuel_file }} · Rate card {{ warning.rates_all }}</p>{% endfor %}
+              {% if not charges_only %}
+                {% for label, source in option.sources.items %}
+                  {% if source.external_file_id %}<p>{{ label }}: {{ source.filename }} (#{{ source.external_file_id }})<br>SHA-256 <code>{{ source.sha256 }}</code></p>{% endif %}
+                {% endfor %}
+              {% endif %}
+              {% if option.rows %}
+              <div class="results" style="overflow-x:auto">
+                <table style="width:100%">
+                  <thead>
+                    <tr><th scope="col">Charge / rule</th><th scope="col">Card / row</th><th scope="col">Conditions / band</th><th scope="col">Rate / unit</th><th scope="col">Basic / minimum</th><th scope="col">Conversion / base</th><th scope="col">Outcome</th><th scope="col">Amount ex GST</th></tr>
+                  </thead>
+                  <tbody>
+                    {% for rule in option.rows %}
+                    <tr>
+                      <th scope="row">{{ rule.name|default:"Unnamed rule" }}</th>
+                      <td>{{ rule.card }}{% if rule.row %} / {{ rule.row }}{% endif %}{% if rule.item %}<br>Item {{ rule.item }}{% endif %}{% if rule.target_card %}<br>To card {{ rule.target_card }}{% endif %}</td>
+                      <td>{{ rule.condition }}{% if rule.break %}<br>Break {{ rule.break }}{% endif %}{% if rule.greater or rule.upto %}<br>Greater than {{ rule.greater }} to {{ rule.upto }}{% endif %}{% if rule.from_value or rule.to_value %}<br>{{ rule.from_value }} to {{ rule.to_value }}{% endif %}</td>
+                      <td>{{ rule.rate }} {{ rule.unit }}{% if rule.each %}<br>Each {{ rule.each }}{% endif %}{% if rule.source_rate != None %}<br>Card rate {{ rule.source_rate }}{% endif %}</td>
+                      <td>{{ rule.basic }}{% if rule.minimum != None %} / {{ rule.minimum }}{% endif %}</td>
+                      <td>{% if rule.cubic_factor != None %}Factor {{ rule.cubic_factor }}{% endif %}{% if rule.chargeable != None %}<br>Chargeable {{ rule.chargeable }} kg{% endif %}{% if rule.fuel_base != None %}Fuel base ${{ rule.fuel_base }}{% endif %}</td>
+                      <td>{{ rule.outcome }}{% if rule.reason %}<br>{{ rule.reason }}{% endif %}</td>
+                      <td>{% if rule.amount != None %}${{ rule.amount }}{% endif %}</td>
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+              {% endif %}
+              {% if option.raw_total != None %}<p>Rate-card subtotal ${{ option.raw_total }}</p>{% endif %}
+              {% if option.unrounded_total != None %}<p>Total before display rounding ${{ option.unrounded_total }}</p>{% endif %}
+            </details>
+          </td></tr>
+        {% endif %}
+      </tbody>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}

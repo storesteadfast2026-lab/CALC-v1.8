@@ -1,0 +1,77 @@
+{% load calculation_trace %}
+{% trace_charges option as charges %}
+<div class="route-matrix-panel">
+  <h3>{{ option.carrier }} / {{ option.service }} {% if option.total != None %}charges{% else %}outcome{% endif %}</h3>
+  {% for reason in option.reasons %}<p>{{ reason }}</p>{% endfor %}
+  {% if charges.rows or option.total != None %}
+    <div class="results">
+      <table class="route-matrix-charges">
+        <thead>
+          <tr><th scope="col">Charge</th><th scope="col">Calculation basis</th><th scope="col" class="route-matrix-amount">Amount</th></tr>
+        </thead>
+        <tbody>
+          {% for charge in charges.rows %}
+            {% with rule=charge.rule %}
+              <tr>
+                <th scope="row">{% if rule.fuel_base != None and rule.unit == 'PRICE' %}Fuel surcharge{% else %}{{ rule.name|default:"Unnamed charge" }}{% endif %}</th>
+                <td>
+                  {% if rule.fuel_base != None and rule.rate != None %}
+                    {{ rule.rate|trace_percent }} × {{ rule.fuel_base|trace_money }}
+                  {% elif rule.chargeable != None and rule.rate != None %}
+                    {{ rule.chargeable|trace_number }} kg × ${{ rule.rate|trace_number }}
+                    {% if rule.basic|trace_number and rule.basic|trace_number != '0' %}+ {{ rule.basic|trace_money }} basic{% endif %}
+                    {% if charge.minimum_met %} &middot; {{ rule.minimum|trace_money }} minimum applied{% endif %}
+                  {% else %}
+                    —
+                  {% endif %}
+                </td>
+                <td class="route-matrix-amount">{{ rule.amount|trace_money }}</td>
+              </tr>
+            {% endwith %}
+          {% empty %}
+            <tr><td colspan="3">No charge amounts were recorded.</td></tr>
+          {% endfor %}
+          {% if charges.rounding %}
+            <tr><th scope="row">Rounding to quoted total</th><td></td><td class="route-matrix-amount">{{ charges.rounding|trace_money }}</td></tr>
+          {% endif %}
+        </tbody>
+        {% if option.total != None %}
+          <tfoot><tr><th scope="row" colspan="2">Estimate ex GST</th><td class="route-matrix-amount">{{ option.total|trace_money }}</td></tr></tfoot>
+        {% endif %}
+      </table>
+    </div>
+  {% else %}
+    <p>No charges were recorded for this service.</p>
+  {% endif %}
+  {% if option.rows %}
+    <details>
+      <summary>Rule outcomes ({{ option.rows|length }})</summary>
+      {% if option.actual_weight != None %}
+        <p>Actual weight {{ option.actual_weight|trace_number }} kg
+          {% if option.cubic != None %} &middot; Rated volume {{ option.cubic|trace_number }} m³{% endif %}
+          {% if option.chargeable_weight != None %} &middot; Chargeable units {{ option.chargeable_weight|trace_number }}{% endif %}
+          {% if option.cubic_factor != None %} &middot; Cubic conversion {{ option.cubic_factor|trace_number }}{% endif %}
+        </p>
+      {% endif %}
+      {% include "admin/freight/calculationattempt/matrix_rules.html" with rows=option.rows only %}
+    </details>
+  {% else %}
+    <p>No rule outcomes were recorded for this service.</p>
+  {% endif %}
+  {% if option.path or option.sources or option.warnings %}
+    <details>
+      <summary>Rate cards and source files</summary>
+      {% if option.path %}<p>Rate card sequence <strong>{{ option.path|join:" → " }}</strong></p>{% endif %}
+      {% if option.sources %}
+        <ul>
+          {% for label, source in option.sources.items %}
+            {% if source.external_file_id %}<li>{{ label|capfirst }} &middot; {{ source.filename }} (#{{ source.external_file_id }})</li>{% endif %}
+          {% endfor %}
+        </ul>
+      {% endif %}
+      {% for warning in option.warnings %}
+        <p>Card {{ warning.card }} &middot; {{ warning.reason }} &middot; Fuel file {{ warning.fuel_file|trace_percent }} &middot; Rate card {{ warning.rates_all|trace_percent }}</p>
+      {% endfor %}
+    </details>
+  {% endif %}
+</div>

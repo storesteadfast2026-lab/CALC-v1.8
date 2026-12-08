@@ -75,15 +75,17 @@ class OperationalRateEngine:
         service = (cfg.carrier_service.service_code or '').strip().upper()
         return (carrier, service) in ROOTS
 
-    def quote(self, cfg, request, consolidated):
+    def quote(self, cfg, request, consolidated, *, audit=None):
         carrier = (cfg.carrier_service.carrier.code or '').strip().upper()
         service = (cfg.carrier_service.service_code or '').strip().upper()
         if self.sources is None:
+            if audit is not None:
+                audit['outcome'] = 'Source unavailable'
             return None, {
                 'carrier': carrier, 'service': service, 'status': 'SOURCE_UNAVAILABLE',
                 'message': 'The active fuel source is unavailable; no operational quote was produced.',
             }
-        result = walk_case(self.sources, Case(
+        case = Case(
             carrier=carrier,
             service=service,
             suburb=request.suburb,
@@ -95,7 +97,16 @@ class OperationalRateEngine:
             cartons=int(consolidated.carton_count),
             tailgate=consolidated.tailgate,
             hand_unload=bool(cfg.hand_unload_enabled),
-        ))
+        )
+        if audit is None:
+            result = walk_case(self.sources, case)
+        else:
+            result = walk_case(self.sources, case, audit=audit['rows'])
+            audit.update(
+                zone=result['zone'], subzone=result['subzone'], path=result['path'],
+                actual_weight=case.weight, cubic=case.cubic, raw_total=result['known_subtotal'],
+                reasons=result['reasons'], warnings=result['warnings'],
+            )
         if result['status'] == COMPLETE and result.get('total') is not None:
             return result, None
         public_status = {
@@ -105,6 +116,8 @@ class OperationalRateEngine:
             'DESCONOCIDO': 'UNKNOWN',
             'FUERA_DE_ALCANCE': 'OUT_OF_SCOPE',
         }.get(result['status'], result['status'])
+        if audit is not None:
+            audit['outcome'] = public_status.replace('_', ' ').capitalize()
         pending = result.get('pending') or []
         reason_values = list(result.get('reasons') or [])
         reason_values.extend(item.get('reason') for item in pending if item.get('reason'))
@@ -142,4 +155,3 @@ class OperationalRateEngine:
             )
         return None, {'carrier': carrier, 'service': service,
                       'status': public_status, 'message': message}
-

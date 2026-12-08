@@ -86,6 +86,18 @@ def kti_case(**extra):
 
 
 class WalkRuleTests(SimpleTestCase):
+    def test_audit_records_evaluated_rules_without_affecting_the_quote(self):
+        source, shipment = teamex(), case()
+        audit = []
+        traced = walk_case(source, shipment, audit=audit)
+        self.assertEqual(traced, walk_case(source, shipment))
+        self.assertEqual([row['row'] for row in audit][:4], [1, 2, 10, 20])
+        self.assertEqual(audit[0]['outcome'], 'Discarded')
+        self.assertEqual(audit[3]['amount'], D(traced['freight'][0]['amount']))
+        fuel = next(row for row in audit if row['card'] == 1115)
+        self.assertEqual(fuel['fuel_base'], D(traced['freight'][0]['amount']))
+        self.assertEqual(fuel['amount'], D(traced['fuel'][0]['amount']))
+
     def test_kti_is_complete_with_the_minimum_and_fuel_on_freight(self):
         result = walk_case(kti(), kti_case(pallets=1))
         self.assertEqual(result['status'], walk.COMPLETE)
@@ -406,6 +418,7 @@ class IsolationTests(SimpleTestCase):
                    root / 'imports/tests/test_ratecard_validate.py',
                    root / 'imports/services/ratecard_coverage.py',
                    root / 'freight/services/operational_ratecards.py',
+                   root / 'freight/tests/test_operational_ratecards.py',
                    root / 'imports/management/commands/sweep_rate_routes.py',
                    root / 'imports/tests/test_ratecard_coverage.py'}
         for path in root.rglob('*.py'):

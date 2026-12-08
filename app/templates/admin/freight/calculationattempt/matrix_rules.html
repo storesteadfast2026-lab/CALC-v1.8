@@ -1,0 +1,37 @@
+{% load calculation_trace %}
+<div class="results">
+  <table class="route-matrix-rules">
+    <thead>
+      <tr><th scope="col">Rate card / rule</th><th scope="col">Condition and tariff</th><th scope="col">Outcome</th><th scope="col" class="route-matrix-amount">Amount</th></tr>
+    </thead>
+    <tbody>
+      {% for rule in rows %}
+        <tr>
+          <th scope="row">
+            {{ rule.name|default:"Unnamed rule" }}
+            {% if rule.card or rule.row or rule.item %}
+              <small>{% if rule.card %}Card {{ rule.card }} {% endif %}{% if rule.row %}&middot; Row {{ rule.row }} {% endif %}{% if rule.item %}&middot; Item {{ rule.item }}{% endif %}</small>
+            {% endif %}
+          </th>
+          <td>
+            {{ rule.condition }}
+            {% if rule.from_value or rule.to_value %} &middot; {{ rule.from_value }} → {{ rule.to_value }}{% endif %}
+            {% if rule.break %} &middot; Break {{ rule.break }}{% endif %}
+            {% if rule.greater or rule.upto %} &middot; Band {{ rule.greater|trace_number }}–{{ rule.upto|trace_number }}{% endif %}
+            {% if rule.rate != None %} &middot; Rate {{ rule.rate|trace_number }} {{ rule.unit }}{% endif %}
+            {% if rule.each %} &middot; Each {{ rule.each|trace_number }}{% endif %}
+            {% if rule.basic != None %} &middot; Basic {{ rule.basic|trace_money }}{% endif %}
+            {% if rule.minimum != None %} &middot; Minimum {{ rule.minimum|trace_money }}{% endif %}
+            {% if rule.cubic_factor != None %} &middot; Cubic factor {{ rule.cubic_factor|trace_number }}{% endif %}
+            {% if rule.chargeable != None %} &middot; Chargeable {{ rule.chargeable|trace_number }} kg{% endif %}
+            {% if rule.fuel_base != None %} &middot; Fuel base {{ rule.fuel_base|trace_money }}{% endif %}
+            {% if rule.source_rate != None %} &middot; Card rate {{ rule.source_rate|trace_number }}{% endif %}
+            {% if rule.target_card %} &middot; Links to card {{ rule.target_card }}{% endif %}
+          </td>
+          <td><strong>{{ rule.outcome }}</strong>{% if rule.reason %}<small>{{ rule.reason }}</small>{% endif %}</td>
+          <td class="route-matrix-amount">{{ rule.amount|trace_money }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
