@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ client.code }} Freight Calculator — {{ software_version }}</title>
-  <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="stylesheet" href="/static/css/app.css?v={{ software_version|urlencode }}-shipment">
   <link rel="stylesheet" href="/static/saved_estimates/estimates.css">
   <link rel="stylesheet" href="/static/css/calculator-mobile.css">
 </head>
@@ -436,7 +436,7 @@ function renderFreightResult(result,index){
   const provisional=String(result.quote_status||'').toUpperCase()==='PROVISIONAL';
   const rateStatus=provisional?'Provisional':'Complete';
   const statusClass=provisional?'rate-status-provisional':'rate-status-complete';
-  return `<tr class="${index===0?'best':''}"><td>${escapeHtml(result.carrier)}</td><td>${escapeHtml(result.service)}</td><td class="rate-status"><span class="${statusClass}">${rateStatus}</span></td><td class="freight-estimate">$${formatNumber(result.estimate_ex_gst)}</td></tr>`;
+  return `<tr class="${index===0?'best':''}"><td>${escapeHtml(result.carrier_name || result.carrier)}</td><td>${escapeHtml(result.service)}</td><td class="rate-status"><span class="${statusClass}">${rateStatus}</span></td><td class="freight-estimate">$${formatNumber(result.estimate_ex_gst)}</td></tr>`;
 }
 async function calculate(){
   const status=document.getElementById('calc_status');
@@ -486,7 +486,8 @@ async function calculate(){
     if(!resp.ok || data.error){
       status.textContent='';
       tbody.innerHTML='';
-      error.textContent=data.detail ? `${data.error}: ${data.detail}` : (data.error || `Calculation failed with HTTP ${resp.status}`);
+      const message=data.detail ? `${data.error}: ${data.detail}` : (data.error || `Calculation failed with HTTP ${resp.status}`);
+      error.textContent=data.error_reference ? `${message} — Reference: ${data.error_reference}` : message;
       return;
     }
     const results=data.results||[];

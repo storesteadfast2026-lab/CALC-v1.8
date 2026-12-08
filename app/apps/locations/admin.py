@@ -11,3 +11,13 @@ class FromAddressAdmin(admin.ModelAdmin):
 class SuburbAdmin(admin.ModelAdmin):
     list_display = ('suburb_name', 'state', 'postcode')
     search_fields = ('suburb_name', 'state', 'postcode')
+    readonly_fields = ('suburb_name', 'state', 'postcode', 'normalized_key')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

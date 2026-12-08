@@ -8,6 +8,17 @@ class ProductAdmin(admin.ModelAdmin):
     list_display = ('client', 'sku', 'name', 'freight_type', 'weight_kg', 'cubic_m3', 'active')
     list_filter = ('client', 'freight_type', 'active')
     search_fields = ('sku', 'name', 'description')
+    fields = (
+        'client', 'sku', 'name', 'description', 'length_m', 'width_m', 'height_m',
+        'weight_kg', 'cubic_m3', 'freight_type', 'active', 'source_row',
+    )
+    readonly_fields = tuple(field for field in fields if field != 'active')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
     def _clients(self, request):
         if request.user.is_superuser:

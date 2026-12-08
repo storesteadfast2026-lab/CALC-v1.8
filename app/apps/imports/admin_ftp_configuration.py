@@ -26,6 +26,7 @@ from apps.imports.models import (
 from apps.imports.services.ftp_automation import next_configuration_check, process_ftp_configuration
 from apps.imports.services.ftp_inbox import ftp_uploaded_data_root
 from apps.imports.services.ratecard_operational import get_operational_pair
+from config.admin_widgets import NumericUnitAdminMixin, NumericUnitNumberInput
 
 
 FTP_FILE_CHOICES = (
@@ -91,6 +92,7 @@ class FtpImportScheduleForm(forms.ModelForm):
     class Meta:
         model = FtpImportSchedule
         fields = '__all__'
+        widgets = {'retry_minutes': NumericUnitNumberInput('min')}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -834,7 +836,8 @@ class FtpImportScheduleAdmin(admin.ModelAdmin):
 
 
 @admin.register(FtpImportConfiguration)
-class FtpImportConfigurationAdmin(admin.ModelAdmin):
+class FtpImportConfigurationAdmin(NumericUnitAdminMixin, admin.ModelAdmin):
+    numeric_units = {'minimum_file_age_seconds': 's'}
     list_display = (
         'client',
         'filename',

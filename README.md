@@ -152,6 +152,21 @@ destination was quoted.
 
 ## User administration
 
+### Imported operational data
+
+The Products catalogue allows changes to **Active** only. Product identity,
+measurements, weight, cubic volume and freight type are read-only; additions and
+corrections use the existing import review workflows. Direct catalogue creation
+and deletion are disabled, including for superusers.
+
+Suburbs/Postcodes and Freight zones are view-only in Admin. Use the existing
+postcode review/apply workflow for postcode changes and the source import for
+freight zone corrections. Client carrier configurations display the imported fuel
+levy and its source metadata as read-only. Existing read-only Customers and
+Products/Stock source-row views remain protected; Rates/Zones source rows have
+no direct model-admin editing route. These interface restrictions do not change
+the calculation engine or import/activation services.
+
 Active **Administrators** can use **Users** to view, create, edit and deactivate
 non-superuser accounts, reset their passwords and assign one of the normal
 primary access groups (**Administrators**, **Customers**, **Steadfast Users**).

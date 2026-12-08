@@ -1,8 +1,11 @@
 import json
 import logging
+from time import monotonic
+from uuid import uuid4
 
 from django.core.exceptions import PermissionDenied
 from django.conf import settings
+from django.db import DatabaseError, transaction
 from django.db.models import Q
 from django.http import Http404, HttpRequest, JsonResponse
 from django.http.request import split_domain_port
@@ -17,6 +20,7 @@ from apps.authentication_gateway.services import (
     allowed_clients_for,
     resolve_authorized_client,
 )
+from apps.carriers.labels import carrier_names
 from apps.locations.models import Suburb, FromAddress
 from apps.products.models import Product
 from apps.imports.services.product_availability import (
@@ -24,6 +28,8 @@ from apps.imports.services.product_availability import (
     product_contact_notices,
 )
 from .services.calculator import FreightCalculatorService
+from .services.operational_ratecards import ActiveFuelFileMissing
+from .models import CalculationAttempt
 from .services.request_builder import build_authorized_freight_request
 from .services.validators import ValidationError
 from .services.consolidator import PALLET_WEIGHT_KG, PALLET_CUBIC_M3
@@ -187,7 +193,12 @@ def product_autocomplete(request: HttpRequest):
 
 @require_POST
 @calculator_access_required
-def calculate_freight(request: HttpRequest):
+def calculate_freight(request: HttpRequest, include_carrier_names=False):
+    started_at = monotonic()
+    attempt = CalculationAttempt(
+        reference=uuid4(), version=settings.APP_VERSION,
+        outcome=CalculationAttempt.Outcome.INVALID, stage='parse_request',
+    )
     try:
         payload = json.loads(request.body.decode('utf-8'))
         if not isinstance(payload, dict):
@@ -197,21 +208,33 @@ def calculate_freight(request: HttpRequest):
             raise ValidationError('Client code must be a string.')
         if not isinstance(payload.get('lines', []), list):
             raise ValidationError('Freight lines must be an array.')
+        attempt.stage = 'authorize_client'
         client = resolve_authorized_client(
             request.user,
             client_code,
         )
+        attempt.client_code = client.code
+        attempt.destination = ' '.join(
+            value.strip()[:50]
+            for field in ('suburb', 'state', 'postcode')
+            if isinstance(value := payload.get(field), str) and value.strip()
+        )
+        attempt.stage = 'build_request'
         req = build_authorized_freight_request(client, payload)
+        attempt.stage = 'calculate_rates'
         calculator = FreightCalculatorService()
         results = calculator.calculate(req)
+        attempt.stage = 'build_response'
+        names = carrier_names(result.carrier for result in results) if include_carrier_names else {}
         include_details = (
             request.calculator_profile.role
             == CalculatorUserProfile.Role.INTERNAL_USER
         )
-        return JsonResponse({
+        response = JsonResponse({
             'results': [
                 {
                     'carrier': result.carrier,
+                    **({'carrier_name': names.get(result.carrier) or result.carrier} if include_carrier_names else {}),
                     'service': result.service,
                     'estimate_ex_gst': result.estimate_ex_gst,
                     'status': result.status,
@@ -225,17 +248,46 @@ def calculate_freight(request: HttpRequest):
             ],
             'warnings': getattr(calculator, 'last_warnings', []),
         })
+        attempt.rate_count = len(results)
+        attempt.outcome = (
+            CalculationAttempt.Outcome.CALCULATED if results else CalculationAttempt.Outcome.NO_RATES
+        )
+        attempt.stage = 'completed'
+        return response
     except CalculatorAccessDenied as exc:
-        return JsonResponse({'error': str(exc)}, status=403)
+        attempt.outcome = CalculationAttempt.Outcome.DENIED
+        error, status = str(exc), 403
     except (json.JSONDecodeError, UnicodeDecodeError):
-        return JsonResponse({'error': 'Invalid JSON request body.'}, status=400)
-    except ValidationError as exc:
-        return JsonResponse({'error': str(exc)}, status=400)
-    except ValueError as exc:
-        return JsonResponse({'error': str(exc)}, status=400)
-    except Exception:
-        logger.exception('Unexpected freight calculation error')
-        return JsonResponse({'error': 'Unexpected calculation error'}, status=500)
+        error, status = 'Invalid JSON request body.', 400
+    except (ValidationError, ValueError) as exc:
+        error, status = str(exc), 400
+    except Exception as exc:
+        attempt.outcome = CalculationAttempt.Outcome.ERROR
+        attempt.error_type = type(exc).__name__[:100]
+        attempt.error_message = (
+            str(exc)[:500] if isinstance(exc, ActiveFuelFileMissing)
+            else 'The calculation stopped unexpectedly. Search the Django log using this reference.'
+        )
+        logger.exception(
+            'Unexpected freight calculation error reference=%s version=%s stage=%s client=%s',
+            attempt.reference, attempt.version, attempt.stage, attempt.client_code,
+        )
+        return JsonResponse({
+            'error': 'Unexpected calculation error',
+            'error_reference': str(attempt.reference),
+        }, status=500)
+    finally:
+        attempt.duration_ms = round((monotonic() - started_at) * 1000)
+        try:
+            with transaction.atomic():
+                attempt.save()
+        except DatabaseError:
+            logger.exception('Could not save calculation history reference=%s', attempt.reference)
+    logger.warning(
+        'Freight calculation rejected reference=%s version=%s stage=%s status=%s',
+        attempt.reference, attempt.version, attempt.stage, status,
+    )
+    return JsonResponse({'error': error, 'error_reference': str(attempt.reference)}, status=status)
 
 
 @require_GET

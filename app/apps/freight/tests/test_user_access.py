@@ -1,14 +1,19 @@
 import json
+from datetime import timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import Client as HttpClient, TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from apps.authentication_gateway.models import CalculatorUserProfile
 from apps.clients.models import Client, FreightCalculator
+from apps.freight.models import CalculationAttempt
 from apps.freight.services.dtos import FreightResult
+from apps.freight.services.operational_ratecards import ActiveFuelFileMissing
 from apps.products.models import Product
 
 
@@ -129,6 +134,49 @@ class FreightUserAccessTests(TestCase):
         self.assertEqual(response.status_code, 200)
         request_dto = mocked_calculate.call_args.args[0]
         self.assertEqual(request_dto.client_code, 'STH')
+        self.assertEqual(CalculationAttempt.objects.get().outcome, CalculationAttempt.Outcome.NO_RATES)
+
+    @patch('apps.freight.views.FreightCalculatorService.calculate')
+    def test_calculation_error_correlates_log_response_and_recent_admin_history(self, mocked_calculate):
+        upload = SimpleNamespace(
+            client=self.sth, pk=42, uploaded_file=SimpleNamespace(name='external_imports/sth/fuel/fuel.xls'),
+        )
+        mocked_calculate.side_effect = ActiveFuelFileMissing(upload)
+        customer = self._customer()
+        self.client.force_login(customer)
+        with self.assertLogs('apps.freight.views', 'ERROR') as messages:
+            response = self.client.post(
+                reverse('calculate_freight'),
+                data={'client_code': 'STH', 'suburb': 'Perth'},
+                content_type='application/json',
+            )
+        self.assertEqual(response.status_code, 500)
+        attempt = CalculationAttempt.objects.get()
+        reference = str(attempt.reference)
+        self.assertEqual(response.json()['error_reference'], reference)
+        self.assertNotContains(response, 'external_imports', status_code=500)
+        self.assertEqual(attempt.outcome, CalculationAttempt.Outcome.ERROR)
+        self.assertEqual(attempt.stage, 'calculate_rates')
+        self.assertEqual(attempt.error_type, 'ActiveFuelFileMissing')
+        self.assertIn("Active fuel upload #42", attempt.error_message)
+        self.assertIn(upload.uploaded_file.name, attempt.error_message)
+        self.assertIn(reference, messages.output[0])
+        self.assertIn('Traceback', messages.output[0])
+
+        customer.is_staff = True
+        customer.is_superuser = True
+        customer.save(update_fields=['is_staff', 'is_superuser'])
+        admin_url = reverse('admin:freight_calculationattempt_changelist')
+        audit_index = self.client.get(reverse('admin:app_list', args=['audit']))
+        self.assertContains(audit_index, 'User Calculations History')
+        audit_app, = audit_index.context['app_list']
+        self.assertIn(admin_url, [model['admin_url'] for model in audit_app['models']])
+        self.assertNotIn('freight', [app['app_label'] for app in audit_index.context['available_apps']])
+        admin_response = self.client.get(admin_url, {'q': reference})
+        self.assertContains(admin_response, reference)
+        self.assertContains(admin_response, attempt.error_message, html=True)
+        CalculationAttempt.objects.filter(pk=attempt.pk).update(created_at=timezone.now() - timedelta(days=8))
+        self.assertNotContains(self.client.get(admin_url), reference)
 
     @patch('apps.freight.views.FreightCalculatorService.calculate', return_value=[])
     def test_enabled_cubic_margin_accepts_any_whole_number_from_zero_to_twenty(self, mocked_calculate):

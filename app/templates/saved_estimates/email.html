@@ -1,4 +1,4 @@
-<!doctype html>
+{% load estimate_labels %}<!doctype html>
 <html lang="en">
 <body style="margin:0;background:#f3f6fa;color:#132238;font-family:Arial,sans-serif;">
   <div style="max-width:760px;margin:0 auto;padding:24px;">
@@ -29,7 +29,7 @@
         <h3 style="color:#082a58;font-size:15px;">Available freight options</h3>
         <table style="width:100%;border-collapse:collapse;font-size:13px;">
           <thead><tr style="background:#f2f6fb;"><th style="padding:8px;text-align:left;">Carrier</th><th style="padding:8px;text-align:left;">Service</th><th style="padding:8px;text-align:left;">Estimate ex GST</th></tr></thead>
-          <tbody>{% for result in estimate.result_snapshot %}<tr><td style="padding:8px;border-bottom:1px solid #dce5f1;">{{ result.carrier }}</td><td style="padding:8px;border-bottom:1px solid #dce5f1;">{{ result.service }}</td><td style="padding:8px;border-bottom:1px solid #dce5f1;">${{ result.estimate_ex_gst }}</td></tr>{% endfor %}</tbody>
+          <tbody>{% for result in estimate.result_snapshot|named_results %}<tr><td style="padding:8px;border-bottom:1px solid #dce5f1;">{{ result.carrier_name }}</td><td style="padding:8px;border-bottom:1px solid #dce5f1;">{{ result.service }}</td><td style="padding:8px;border-bottom:1px solid #dce5f1;">${{ result.estimate_ex_gst }}</td></tr>{% endfor %}</tbody>
         </table>
       </div>
     {% endfor %}

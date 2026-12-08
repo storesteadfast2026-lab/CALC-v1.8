@@ -18,6 +18,7 @@ from django.urls import path, reverse
 from django.utils.html import format_html
 
 from apps.authentication_gateway.services import is_django_administrator
+from config.admin_widgets import NumericUnitAdminMixin, NumericUnitNumberInput, UnitTextarea
 
 from .customer_import import (
     MAX_UPLOAD_BYTES, CustomerImportError, import_customers,
@@ -40,6 +41,10 @@ class FreightCalculatorAdminForm(forms.ModelForm):
     class Meta:
         model = FreightCalculator
         fields = '__all__'
+        widgets = {
+            'cubic_margin_options': UnitTextarea('%', attrs={'rows': 2}),
+            'visible_history_days': NumericUnitNumberInput('days'),
+        }
         help_texts = {
             'cubic_margin_options': (
                 'Enter whole numbers from 0 to 20 in brackets, without % signs. '
@@ -94,7 +99,8 @@ class CustomerUploadForm(forms.Form):
 
 
 @admin.register(Client)
-class ClientAdmin(admin.ModelAdmin):
+class ClientAdmin(NumericUnitAdminMixin, admin.ModelAdmin):
+    numeric_units = {'cubic_dimension_confirmation_factor': '×'}
     add_form_template = 'admin/clients/client/add_form.html'
     list_display = ('code', 'name', 'dimension_fallback_source',
                     'cubic_dimension_confirmation_factor', 'active',

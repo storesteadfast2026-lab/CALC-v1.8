@@ -4,28 +4,46 @@
 {% block extrastyle %}
   {{ block.super }}
   <style>
-    #result_list .carrier-field { width: 100%; min-width: 7rem; padding: 2px 6px; box-sizing: border-box; }
-    #result_list .carrier-code .carrier-field { max-width: 13rem; }
-    #result_list .carrier-group > tr { background-color: var(--body-bg); }
-    #result_list .carrier-group:where(:nth-of-type(odd)) > tr {
-      background-color: var(--darkened-bg);
-      background-color: color-mix(in srgb, var(--primary) 16%, var(--body-bg));
+    #result_list { border-collapse: separate; border-spacing: 0 .5rem; }
+    #result_list .carrier-main > th, #result_list .carrier-main > td { border-top: 1px solid var(--border-color); border-bottom: 1px solid var(--border-color); }
+    #result_list .carrier-main > :first-child { border-left: 1px solid var(--border-color); border-radius: 6px 0 0 6px; }
+    #result_list .carrier-main > :last-child { border-right: 1px solid var(--border-color); border-radius: 0 6px 6px 0; }
+    #result_list .carrier-field { width: 100%; min-width: 0; padding: 4px 6px; box-sizing: border-box; }
+    #result_list .carrier-group > tr { background: var(--body-bg); }
+    #result_list .carrier-group:nth-of-type(odd) > tr { background: var(--darkened-bg); }
+    #result_list .carrier-group th, #result_list .carrier-group td { padding: 10px; vertical-align: middle; }
+    #result_list .carrier-identity { width: 42%; }
+    #result_list .carrier-identity label { display: block; margin: 3px 0; color: var(--body-quiet-color); font-size: .85em; font-weight: normal; }
+    #result_list .carrier-code { max-width: 13rem; }
+    #result_list .carrier-heading { display: flex; gap: 1rem; align-items: center; }
+    #result_list .carrier-heading > span { padding: 8px 0; }
+    #result_list .carrier-services { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .6rem 1rem; }
+    #result_list .carrier-service { min-width: 8rem; }
+    #result_list .carrier-service-toggle { display: flex; align-items: center; gap: .4rem; white-space: nowrap; }
+    #result_list .carrier-service-toggle input { margin: 0; }
+    #result_list .carrier-service details { margin: .3rem 0 0 1.25rem; }
+    #result_list .carrier-service summary { cursor: pointer; color: var(--link-fg); font-size: .85em; }
+    #result_list .carrier-service details label { display: block; margin-top: .4rem; }
+    #result_list .carrier-service details[open] { max-width: 16rem; }
+    #result_list .carrier-add { display: block; margin-top: .6rem; }
+    #result_list .carrier-row-button { padding: 3px 7px; border: 1px solid var(--border-color); border-radius: 4px; background: var(--body-bg); color: var(--link-fg); cursor: pointer; }
+    #result_list .carrier-active { text-align: center; width: 5rem; }
+    @media (max-width: 767px) {
+      #changelist #toolbar form > div { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+      #changelist #toolbar #searchbar { flex: 1; width: 0; min-width: 4rem; }
+      #changelist #toolbar { box-sizing: border-box; }
+
+      #result_list, #result_list .carrier-group, #result_list .carrier-main { display: block; width: 100%; }
+      #result_list thead { display: none; }
+      #result_list .carrier-main { display: flex; flex-wrap: wrap; box-sizing: border-box; border: 1px solid var(--border-color); border-radius: 6px; margin-bottom: .5rem; }
+      #result_list .carrier-main > th, #result_list .carrier-main > td, #result_list .carrier-main > :first-child, #result_list .carrier-main > :last-child { border: 0; border-radius: 0; }
+      #result_list .carrier-identity { width: auto; flex: 1 1 65%; box-sizing: border-box; }
+      #result_list .carrier-services-cell { flex: 1 1 100%; order: 3; box-sizing: border-box; }
+      #result_list .carrier-services-cell::before { content: 'Services'; display: block; font-weight: bold; margin-bottom: .6rem; }
+      #result_list .carrier-active { width: auto; }
+      #result_list .carrier-active::before { content: 'Active'; display: block; margin-bottom: .5rem; }
+      #result_list .action-checkbox { width: auto; }
     }
-    #result_list .carrier-group th, #result_list .carrier-group td { padding-block: 1px; vertical-align: middle; }
-    #result_list .carrier-group .carrier-service td { padding-block: 5px; }
-    #result_list .carrier-service .carrier-service-code { padding-inline-start: 1.5rem; }
-    #result_list .carrier-service-fields { display: flex; align-items: center; gap: .5rem; }
-    #result_list .carrier-service-label { flex: none; min-width: 4.25rem; color: var(--body-quiet-color); font-size: .85em; }
-    #result_list .carrier-row-button {
-      padding: 2px 6px;
-      border: 1px solid var(--border-color);
-      border-radius: 4px;
-      background: var(--body-bg);
-      color: var(--link-fg);
-      cursor: pointer;
-    }
-    #result_list .carrier-service-active { white-space: nowrap; }
-    #result_list .carrier-service-active input { margin-inline-end: .5rem; }
     .carrier-save { margin: .75rem 0; }
   </style>
 {% endblock %}
@@ -46,61 +64,41 @@
       <table id="result_list">
         <thead>
           <tr>
-            {% for header in carrier_headers %}
-              <th scope="col"{{ header.class_attrib }}>
-                {% if header.sortable and header.sort_priority > 0 %}
-                  <div class="sortoptions">
-                    <a class="sortremove" href="{{ header.url_remove }}" title="{% translate 'Remove from sorting' %}"></a>
-                    {% if num_sorted_fields > 1 %}<span class="sortpriority">{{ header.sort_priority }}</span>{% endif %}
-                    <a href="{{ header.url_toggle }}" class="toggle {{ header.ascending|yesno:'ascending,descending' }}" title="{% translate 'Toggle sorting' %}"></a>
-                  </div>
-                {% endif %}
-                <div class="text">{% if header.sortable %}<a href="{{ header.url_primary }}">{{ header.text }}</a>{% else %}<span>{{ header.text }}</span>{% endif %}</div>
-                <div class="clear"></div>
-              </th>
+            {% for header in carrier_headers|slice:":-3" %}
+              <th scope="col"{{ header.class_attrib }}>{% include "admin/carriers/carrier/sort_heading.html" %}</th>
             {% endfor %}
+            <th scope="col"><div class="carrier-heading"><span>{% translate "Carrier" %}</span>{% for header in carrier_headers|slice:"-3:-1" %}{% include "admin/carriers/carrier/sort_heading.html" %}{% endfor %}</div></th>
+            <th scope="col"><div class="text"><span>{% translate "Services" %}</span></div></th>
+            {% for header in carrier_headers|slice:"-1:" %}<th scope="col"{{ header.class_attrib }}>{% include "admin/carriers/carrier/sort_heading.html" %}</th>{% endfor %}
           </tr>
         </thead>
         {% for row in carrier_rows %}
           <tbody class="carrier-group">
             <tr class="carrier-main">
               {% if row.checkbox %}<td class="action-checkbox">{{ row.checkbox }}</td>{% endif %}
-              <th scope="row">
+              <th scope="row" class="carrier-identity">
                 {% if row.form %}
                   {{ row.form.non_field_errors }}
                   {{ row.form.code.errors }}
-                  <div class="carrier-code">
-                    <label class="visually-hidden" for="{{ row.form.code.id_for_label }}">Carrier code ({{ row.form.code.initial }})</label>
-                    {{ row.form.code }}
-                  </div>
-                {% else %}
-                  {{ row.object.code }}
-                {% endif %}
-              </th>
-              <td>
-                {% if row.form %}
+                  <div class="carrier-code"><label for="{{ row.form.code.id_for_label }}">{% translate "Code" %}</label>{{ row.form.code }}</div>
                   {{ row.form.name.errors }}
-                  <label class="visually-hidden" for="{{ row.form.name.id_for_label }}">Carrier name ({{ row.form.code.initial }})</label>
-                  {{ row.form.name }}
-                {% else %}{{ row.object.name }}{% endif %}
+                  <label for="{{ row.form.name.id_for_label }}">{% translate "Name" %}</label>{{ row.form.name }}
+                {% else %}<strong>{{ row.object.code }}</strong><br>{{ row.object.name }}{% endif %}
+              </th>
+              <td class="carrier-services-cell">
+                <div class="carrier-services">
+                  {% for service in row.services %}{% include "admin/carriers/carrier/service_row.html" %}{% endfor %}
+                  {% if row.new_service %}<template>{% include "admin/carriers/carrier/service_row.html" with service=row.new_service %}</template>{% endif %}
+                </div>
+                {% if row.new_service %}<button type="button" class="carrier-row-button carrier-add" data-add-service aria-label="{% blocktranslate with code=row.object.code %}Add service for {{ code }}{% endblocktranslate %}">+ {% translate "Add service" %}</button>{% endif %}
               </td>
-              <td class="carrier-service-active">
+              <td class="carrier-active">
                 {% if row.form %}
                   {{ row.form.active.errors }}
-                  <label class="visually-hidden" for="{{ row.form.active.id_for_label }}">Carrier active ({{ row.form.code.initial }})</label>
-                  {{ row.form.active }}
+                  <label class="visually-hidden" for="{{ row.form.active.id_for_label }}">{% translate "Carrier active" %} ({{ row.object.code }})</label>{{ row.form.active }}
                 {% else %}{{ row.object.active|yesno:"Yes,No" }}{% endif %}
-                {% if row.new_service %}
-                  <button type="button" class="carrier-row-button" data-add-service aria-label="{% blocktranslate with code=row.object.code %}Add service for {{ code }}{% endblocktranslate %}">+ {% translate "Add service" %}</button>
-                {% endif %}
               </td>
             </tr>
-            {% for service in row.services %}
-              {% include "admin/carriers/carrier/service_row.html" %}
-            {% endfor %}
-            {% if row.new_service %}
-              <template>{% include "admin/carriers/carrier/service_row.html" with service=row.new_service %}</template>
-            {% endif %}
           </tbody>
         {% endfor %}
       </table>
@@ -108,6 +106,12 @@
     <script>
       const carrierTable = document.getElementById('result_list');
       let serviceIndex = 0;
+
+      carrierTable.addEventListener('input', (event) => {
+        if (event.target.name && event.target.name.endsWith('-service_code')) {
+          event.target.closest('.carrier-service').querySelector('[data-service-label]').textContent = event.target.value || 'New service';
+        }
+      });
 
       carrierTable.addEventListener('click', (event) => {
         const button = event.target.closest('[data-add-service], [data-cancel-service]');
@@ -122,7 +126,7 @@
 
         const template = group.querySelector('template');
         const draft = template.content.cloneNode(true);
-        const code = draft.querySelector('input');
+        const code = draft.querySelector('[name$="-service_code"]');
         do {
           serviceIndex += 1;
         } while (document.getElementById(code.id.replace('__index__', serviceIndex)));

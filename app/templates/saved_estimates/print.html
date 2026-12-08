@@ -1,4 +1,4 @@
-<!doctype html>
+{% load estimate_labels %}<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -62,8 +62,8 @@
     <table class="estimate-table">
       <thead><tr><th>Carrier</th><th>Service</th><th>Estimate ex GST</th></tr></thead>
       <tbody>
-        {% for result in estimate.result_snapshot %}
-          <tr><td>{{ result.carrier }}</td><td>{{ result.service }}</td><td>${{ result.estimate_ex_gst }}</td></tr>
+        {% for result in estimate.result_snapshot|named_results %}
+          <tr><td>{{ result.carrier_name }}</td><td>{{ result.service }}</td><td>${{ result.estimate_ex_gst }}</td></tr>
         {% endfor %}
       </tbody>
     </table>

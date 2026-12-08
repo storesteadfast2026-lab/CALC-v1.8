@@ -16,22 +16,31 @@ class CalculatorAdminSite(AdminSite):
                             'admin:authentication_gateway_interfacesettings_change',
                             args=(1,), current_app=self.name,
                         )
-        rates = next((app for app in app_list if app['app_label'] == 'rates'), None)
-        zones = next((model for model in rates['models'] if model['object_name'] == 'FreightZone'), None) if rates else None
-        if zones:
-            rates['models'].remove(zones)
-            locations = next((app for app in app_list if app['app_label'] == 'locations'), None)
-            if locations is None:
-                locations = {
-                    'name': apps.get_app_config('locations').verbose_name,
-                    'app_label': 'locations',
-                    'app_url': reverse('admin:app_list', kwargs={'app_label': 'locations'}, current_app=self.name),
+        apps_by_label = {app['app_label']: app for app in app_list}
+        for source_label, model_name, target_label in (
+            ('rates', 'FreightZone', 'locations'),
+            ('freight', 'CalculationAttempt', 'audit'),
+        ):
+            source = apps_by_label.get(source_label)
+            if source is None:
+                continue
+            model = next((item for item in source['models'] if item['object_name'] == model_name), None)
+            if model is None:
+                continue
+            source['models'].remove(model)
+            target = apps_by_label.get(target_label)
+            if target is None:
+                target = {
+                    'name': apps.get_app_config(target_label).verbose_name,
+                    'app_label': target_label,
+                    'app_url': reverse('admin:app_list', kwargs={'app_label': target_label}, current_app=self.name),
                     'has_module_perms': True,
                     'models': [],
                 }
-                app_list.append(locations)
-            locations['models'].append(zones)
-            locations['models'].sort(key=lambda model: model['name'])
+                app_list.append(target)
+                apps_by_label[target_label] = target
+            target['models'].append(model)
+            target['models'].sort(key=lambda item: item['name'])
         app_list = [app for app in app_list if app['models']]
         app_list.sort(key=lambda app: app['name'].lower())
         return [app for app in app_list if app['app_label'] == app_label] if app_label else app_list

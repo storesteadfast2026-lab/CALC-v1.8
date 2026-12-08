@@ -13,6 +13,8 @@ from reportlab.platypus import (
     TableStyle,
 )
 
+from .presentation import named_results
+
 
 PAGE_MARGIN = 16 * mm
 
@@ -240,9 +242,9 @@ def _items_table(estimate, styles):
 def _options_table(estimate, styles):
     headers = ['Carrier', 'Service', 'Estimate ex GST', 'Status']
     rows = [[Paragraph(header, styles['header_cell']) for header in headers]]
-    for result in estimate.result_snapshot or []:
+    for result in named_results(estimate.result_snapshot):
         rows.append([
-            Paragraph(_text(result.get('carrier')), styles['cell']),
+            Paragraph(_text(result.get('carrier_name')), styles['cell']),
             Paragraph(_text(result.get('service')), styles['cell']),
             Paragraph(_money(result.get('estimate_ex_gst')), styles['cell_right']),
             Paragraph(_text(result.get('status')), styles['cell']),

@@ -6,6 +6,7 @@ from apps.imports.models import ExternalDataFile, ProductSourceRejectedRow, Prod
 from apps.imports.services.product_file_adapters import PRODUCT_SOURCE_EXTENSIONS
 from apps.imports.services.product_repair import build_product_repair_proposal
 from apps.imports.services.xlsx_reader import normalize_product_sku
+from config.admin_widgets import NumericUnitNumberInput
 
 
 FIELD_AUTHORITY_CHOICES = [
@@ -56,13 +57,23 @@ class ProductReconciliationIndividualForm(forms.Form):
     description_authority = forms.ChoiceField(choices=FIELD_AUTHORITY_CHOICES)
     custom_description = forms.CharField(required=False, widget=forms.Textarea(attrs={'rows': 2}))
     dimensions_authority = forms.ChoiceField(choices=FIELD_AUTHORITY_CHOICES)
-    custom_length_m = forms.DecimalField(required=False, min_value=0, max_digits=12, decimal_places=4)
-    custom_width_m = forms.DecimalField(required=False, min_value=0, max_digits=12, decimal_places=4)
-    custom_height_m = forms.DecimalField(required=False, min_value=0, max_digits=12, decimal_places=4)
+    custom_length_m = forms.DecimalField(
+        required=False, min_value=0, max_digits=12, decimal_places=4, widget=NumericUnitNumberInput('m'),
+    )
+    custom_width_m = forms.DecimalField(
+        required=False, min_value=0, max_digits=12, decimal_places=4, widget=NumericUnitNumberInput('m'),
+    )
+    custom_height_m = forms.DecimalField(
+        required=False, min_value=0, max_digits=12, decimal_places=4, widget=NumericUnitNumberInput('m'),
+    )
     weight_authority = forms.ChoiceField(choices=FIELD_AUTHORITY_CHOICES)
-    custom_weight_kg = forms.DecimalField(required=False, min_value=0, max_digits=12, decimal_places=4)
+    custom_weight_kg = forms.DecimalField(
+        required=False, min_value=0, max_digits=12, decimal_places=4, widget=NumericUnitNumberInput('kg'),
+    )
     cubic_authority = forms.ChoiceField(choices=FIELD_AUTHORITY_CHOICES)
-    custom_cubic_m3 = forms.DecimalField(required=False, min_value=0, max_digits=12, decimal_places=6)
+    custom_cubic_m3 = forms.DecimalField(
+        required=False, min_value=0, max_digits=12, decimal_places=6, widget=NumericUnitNumberInput('m³'),
+    )
     freight_type_authority = forms.ChoiceField(choices=FIELD_AUTHORITY_CHOICES)
     custom_freight_type = forms.ChoiceField(
         required=False,
@@ -119,12 +130,22 @@ class ProductSourceRejectedRowReviewForm(forms.ModelForm):
     name = forms.CharField(max_length=500, required=False)
     description = forms.CharField(required=False, widget=forms.Textarea(attrs={'rows': 3}))
     category = forms.CharField(max_length=255, required=False)
-    length_mm = forms.DecimalField(required=False, min_value=0, max_digits=20, decimal_places=6)
-    width_mm = forms.DecimalField(required=False, min_value=0, max_digits=20, decimal_places=6)
-    height_mm = forms.DecimalField(required=False, min_value=0, max_digits=20, decimal_places=6)
-    cubic_m3 = forms.DecimalField(required=False, min_value=0, max_digits=20, decimal_places=6)
+    length_mm = forms.DecimalField(
+        required=False, min_value=0, max_digits=20, decimal_places=6, widget=NumericUnitNumberInput('mm'),
+    )
+    width_mm = forms.DecimalField(
+        required=False, min_value=0, max_digits=20, decimal_places=6, widget=NumericUnitNumberInput('mm'),
+    )
+    height_mm = forms.DecimalField(
+        required=False, min_value=0, max_digits=20, decimal_places=6, widget=NumericUnitNumberInput('mm'),
+    )
+    cubic_m3 = forms.DecimalField(
+        required=False, min_value=0, max_digits=20, decimal_places=6, widget=NumericUnitNumberInput('m³'),
+    )
     quantity = forms.DecimalField(required=False, min_value=0, max_digits=20, decimal_places=6)
-    weight_kg = forms.DecimalField(required=False, min_value=0, max_digits=20, decimal_places=6)
+    weight_kg = forms.DecimalField(
+        required=False, min_value=0, max_digits=20, decimal_places=6, widget=NumericUnitNumberInput('kg'),
+    )
     pallet = forms.DecimalField(required=False, min_value=0, max_digits=20, decimal_places=6)
     comment = forms.CharField(required=False, widget=forms.Textarea(attrs={'rows': 3}))
     source_status = forms.CharField(label='Source status', max_length=100, required=False)

@@ -1,6 +1,8 @@
 from collections import defaultdict
+from decimal import Decimal
 from re import fullmatch
 
+from django import forms
 from django.contrib import admin, messages
 from django.contrib.admin.templatetags.admin_list import result_headers
 from django.core.exceptions import PermissionDenied
@@ -11,6 +13,15 @@ from django.utils.crypto import constant_time_compare, salted_hmac
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
 
+from apps.freight.services.calculator import _is_teamtas_general_code
+from config.admin_widgets import NumericUnitInput
+
+from .admin_labels import (
+    CarrierRecordTitleMixin,
+    CarrierServiceLabelMixin,
+    carrier_service_label,
+    carrier_service_ordering,
+)
 from .models import Carrier, CarrierService, ClientCarrierConfig
 
 
@@ -238,6 +249,7 @@ class CarrierAdmin(admin.ModelAdmin):
 
 @admin.register(CarrierService)
 class CarrierServiceAdmin(admin.ModelAdmin):
+    ordering = carrier_service_ordering()
     list_display = ('carrier', 'service_code', 'service_name', 'active')
     list_filter = ('carrier', 'active')
     inlines = (ClientCarrierConfigInline,)
@@ -247,10 +259,130 @@ class CarrierServiceAdmin(admin.ModelAdmin):
         return {}
 
 
-@admin.register(ClientCarrierConfig)
-class ClientCarrierConfigAdmin(admin.ModelAdmin):
-    list_display = ('client', 'carrier_service', 'base_status', 'customer_code', 'ratecard', 'fuel_levy', 'fuel_levy_source', 'fuel_levy_updated_at', 'cubic_conversion', 'tailgate_enabled', 'pallet_enabled', 'carton_enabled', 'active')
-    list_filter = ('client', 'active', 'base_status', 'fuel_levy_source', 'tailgate_enabled', 'pallet_enabled', 'carton_enabled', 'zone_enabled', 'postcode_zones_enabled')
-    search_fields = ('carrier_service__carrier__code', 'carrier_service__service_code', 'ratecard')
+def format_percentage(value):
+    return format((value * 100).normalize(), 'f')
 
-    readonly_fields = ('fuel_levy_source', 'fuel_levy_updated_at', 'fuel_data_file')
+
+class CarrierServiceUnitSelect(forms.Select):
+    @staticmethod
+    def conversion_unit(service):
+        if _is_teamtas_general_code(service.carrier.code.strip().upper(), service.service_code.strip().upper()):
+            return 't/m³'
+        return 'kg/m³'
+
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        option = super().create_option(name, value, label, selected, index, subindex, attrs)
+        if value:
+            option['attrs']['data-conversion-unit'] = self.conversion_unit(value.instance)
+        return option
+
+
+class PercentageField(forms.DecimalField):
+    widget = NumericUnitInput('%')
+
+    def prepare_value(self, value):
+        if isinstance(value, Decimal):
+            return format_percentage(value)
+        return value
+
+    def to_python(self, value):
+        if isinstance(value, str):
+            value = value.strip()
+            value = (value[1:] if value.startswith('%') else value.removesuffix('%')).strip()
+        return super().to_python(value)
+
+    def clean(self, value):
+        percentage = super().clean(value)
+        return percentage / 100
+
+    def has_changed(self, initial, data):
+        if isinstance(initial, Decimal):
+            initial *= 100
+        return super().has_changed(initial, data)
+
+
+class ClientCarrierConfigForm(forms.ModelForm):
+    extra_surcharge = PercentageField(label='Extra surcharge (%)', max_digits=10, decimal_places=4)
+    uprate = PercentageField(
+        label='Uprate (%)', max_digits=10, decimal_places=4,
+        help_text='The adjustment applies to the full shipment.',
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        service_field = self.fields['carrier_service']
+        service_field.queryset = service_field.queryset.select_related('carrier')
+        if self.instance.carrier_service_id:
+            self.fields['cubic_conversion'].widget.unit = CarrierServiceUnitSelect.conversion_unit(
+                self.instance.carrier_service,
+            )
+
+    class Media:
+        js = ('js/client_carrier_config_units.js',)
+
+    class Meta:
+        model = ClientCarrierConfig
+        fields = '__all__'
+        widgets = {
+            'carrier_service': CarrierServiceUnitSelect,
+            'cubic_conversion': NumericUnitInput('kg/m³'),
+            'fixed_handling_charge': NumericUnitInput('$'),
+        }
+        labels = {'fixed_handling_charge': 'Fixed handling charge ($)'}
+        help_texts = {
+            'active': 'Turn this off to exclude the service from calculations.',
+            'cubic_conversion': 'Weight per cubic metre, in kilograms or tonnes depending on the service.',
+            'base_status': 'Imported status. The service must have status L (Live) and be active.',
+            'order_ready_rule': (
+                'GOOD uses standard eligibility checks. '
+                'WOODVILLE_NORTH_ONLY also requires Woodville North as the destination suburb.'
+            ),
+        }
+
+
+@admin.register(ClientCarrierConfig)
+class ClientCarrierConfigAdmin(CarrierRecordTitleMixin, CarrierServiceLabelMixin, admin.ModelAdmin):
+    form = ClientCarrierConfigForm
+    ordering = carrier_service_ordering('carrier_service__')
+    list_display = ('client', 'carrier_service_display', 'base_status', 'customer_code', 'ratecard', 'fuel_levy', 'fuel_levy_source', 'fuel_levy_updated_at', 'cubic_conversion', 'tailgate_enabled', 'pallet_enabled', 'carton_enabled', 'active')
+    list_filter = ('client', 'active', 'base_status', 'fuel_levy_source', 'tailgate_enabled', 'pallet_enabled', 'carton_enabled', 'zone_enabled', 'postcode_zones_enabled')
+    search_fields = (
+        'carrier_service__carrier__name', 'carrier_service__carrier__code',
+        'carrier_service__service_code', 'ratecard',
+    )
+
+    readonly_fields = (
+        'fuel_levy_percentage', 'fuel_levy_source', 'fuel_levy_updated_at',
+        'fuel_data_file', 'empty_rate_enabled',
+    )
+    fieldsets = (
+        (None, {'fields': ('client', 'carrier_service', 'customer_code', 'ratecard', 'active')}),
+        ('Fuel levy', {'fields': (
+            'fuel_levy_percentage', 'fuel_levy_source', 'fuel_levy_updated_at', 'fuel_data_file',
+        )}),
+        ('Pricing and freight types', {'fields': (
+            'extra_surcharge', 'uprate', 'cubic_conversion', 'pallet_enabled', 'carton_enabled',
+        )}),
+        ('Zone lookup', {
+            'description': 'Enable the lookup fields this carrier service uses.',
+            'fields': ('zone_enabled', 'subzone_enabled', 'area_enabled', 'postcode_zones_enabled'),
+        }),
+        ('Service charges', {'fields': ('tailgate_enabled', 'hand_unload_enabled')}),
+        ('Warehouse handling', {
+            'classes': ('collapse',),
+            'fields': ('warehouse_handling_enabled', 'fixed_handling_charge'),
+        }),
+        ('Overlength and empty rate', {
+            'description': 'Empty rate is an imported flag. It is currently unused in calculations.',
+            'fields': ('overlength_enabled', 'empty_rate_enabled'),
+        }),
+        ('Eligibility rules', {'fields': ('base_status', 'order_ready_rule')}),
+    )
+
+    def carrier_record_title(self, obj):
+        return f'{obj.client.code} · {carrier_service_label(obj.carrier_service)}'
+
+    @admin.display(description='Fuel levy')
+    def fuel_levy_percentage(self, obj):
+        if obj is not None:
+            return f'{format_percentage(obj.fuel_levy)}%'

@@ -336,6 +336,7 @@ label{position:relative}.dropdown{left:0;right:auto;top:100%;box-sizing:border-b
   table-layout:fixed;
 }
 .calculator-page .products-table th{
+  box-sizing:border-box;
   height:40px;
   padding:8px 10px;
   border-bottom:1px solid #dce3ec;
@@ -350,11 +351,11 @@ label{position:relative}.dropdown{left:0;right:auto;top:100%;box-sizing:border-b
 }
 .calculator-page .products-table tbody tr:last-child td{border-bottom:0}
 .calculator-page .products-table input{height:34px;border-radius:6px;font-size:13px}
-.calculator-page .products-table .col-product{width:190px}
-.calculator-page .products-table .col-qty{width:58px}
-.calculator-page .products-table .col-type{width:58px}
-.calculator-page .products-table .col-num{width:86px}
-.calculator-page .products-table .col-action{width:66px;text-align:center}
+.calculator-page .products-table .col-product{width:auto}
+.calculator-page .products-table .col-qty,
+.calculator-page .products-table .col-type{width:7%}
+.calculator-page .products-table .col-num{width:11%}
+.calculator-page .products-table .col-action{width:9%;text-align:center}
 .calculator-page .products-table td:last-child{text-align:center}
 
 .calculator-page .remove-line{

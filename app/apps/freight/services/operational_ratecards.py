@@ -9,12 +9,27 @@ from apps.imports.services.ratecard_walk import (
 )
 
 
+class ActiveFuelFileMissing(FileNotFoundError):
+    """The active fuel record points to a missing upload."""
+
+    def __init__(self, fuel_source):
+        super().__init__(
+            f"Cannot calculate fuel surcharges for {fuel_source.client.code}. "
+            f"Active fuel upload #{fuel_source.pk} points to "
+            f"'{fuel_source.uploaded_file.name}', which is missing from uploaded storage."
+        )
+
+
 @lru_cache(maxsize=8)
 def _sources(rates_id, zones_id, fuel_id, rates_hash, zones_hash, fuel_hash):
     rates_source = ExternalDataFile.objects.get(pk=rates_id, sha256=rates_hash)
     zones_source = ExternalDataFile.objects.get(pk=zones_id, sha256=zones_hash)
     fuel_source = ExternalDataFile.objects.get(pk=fuel_id, sha256=fuel_hash)
-    fuel_rows, _ = parse_fuel_rows(read_file_bytes(fuel_source))
+    try:
+        fuel_content = read_file_bytes(fuel_source)
+    except FileNotFoundError as exc:
+        raise ActiveFuelFileMissing(fuel_source) from exc
+    fuel_rows, _ = parse_fuel_rows(fuel_content)
     return Sources(
         rates_sha256=rates_source.sha256,
         zones_sha256=zones_source.sha256,

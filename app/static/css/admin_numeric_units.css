@@ -1,0 +1,42 @@
+.numeric-unit-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  box-sizing: border-box;
+  width: 12em;
+  max-width: 100%;
+  padding: 0 0.5rem;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--body-bg);
+}
+
+.numeric-unit-input:focus-within {
+  outline: 2px solid var(--link-fg);
+  outline-offset: 1px;
+}
+
+#content .numeric-unit-input :is(input[type="text"], input[type="number"], textarea) {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 0;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  background: transparent;
+  box-sizing: border-box;
+}
+
+.numeric-unit-input input:has(+ .numeric-unit-symbol) {
+  text-align: right;
+}
+
+.numeric-unit-input:has(textarea) {
+  width: 24em;
+}
+
+.numeric-unit-symbol {
+  flex: none;
+  font-weight: 600;
+  white-space: nowrap;
+}

@@ -4,6 +4,8 @@ from django.core.exceptions import PermissionDenied
 from django.http import HttpResponseRedirect
 from django.urls import reverse
 
+from config.admin_widgets import NumericUnitAdminMixin
+
 from .forms import CalculatorUserProfileAdminForm
 from .models import CalculatorUserProfile, InterfaceSettings
 from django.db.models import Q
@@ -12,7 +14,8 @@ from .credentials import UppercaseAdminPasswordChangeForm
 
 
 @admin.register(InterfaceSettings)
-class InterfaceSettingsAdmin(admin.ModelAdmin):
+class InterfaceSettingsAdmin(NumericUnitAdminMixin, admin.ModelAdmin):
+    numeric_units = {'autosave_minutes': 'min'}
     fields = ('enter_moves_to_next_field', 'autosave_enabled', 'autosave_minutes')
 
     def changelist_view(self, request, extra_context=None):
