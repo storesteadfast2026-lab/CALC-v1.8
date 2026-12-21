@@ -1,0 +1,19 @@
+{% extends 'admin/base_site.html' %}
+{% load static %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'admin/css/forms.css' %}">
+{% endblock %}
+
+{% block bodyclass %}{{ block.super }} delete-confirmation{% endblock %}
+
+{% block content %}
+  <p>Delete commercial group <strong>{{ group }}</strong>?</p>
+  <p>{{ customer_count }} linked customer{{ customer_count|pluralize }} will stay in Customers with their existing details and carrier assignments.</p>
+  <form method="post">
+    {% csrf_token %}
+    <input type="submit" value="Delete group">
+    <a href="{{ cancel_url }}" class="button cancel-link">Cancel</a>
+  </form>
+{% endblock %}

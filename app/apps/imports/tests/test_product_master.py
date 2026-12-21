@@ -73,6 +73,8 @@ class ProductMasterTests(TestCase):
 
     @patch('apps.imports.services.product_master.read_product_file')
     def test_navigation_separates_saved_preview_and_customer_comparison(self, reader):
+        pon = Client.objects.create(code='PON', name='Pon Bike', active=True, quoting_enabled=False)
+        Customer.objects.filter(code='PON').update(linked_client=pon)
         reader.side_effect = self.fake_reader
         self.upload()
         master = validate_product_master(ProductMaster.objects.get().pk)
@@ -91,6 +93,8 @@ class ProductMasterTests(TestCase):
             elif section == 'compare':
                 self.assertContains(response, reverse(
                     'admin:imports_productmaster_compare', args=[master.pk, self.sth.pk]))
+                self.assertNotContains(response, reverse(
+                    'admin:imports_productmaster_compare', args=[master.pk, pon.pk]))
             else:
                 self.assertNotContains(response, '<th>SKU</th>')
         self.assertEqual(self.client.get(url, {'section': 'invalid'}).context['section'], 'summary')

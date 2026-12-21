@@ -100,10 +100,16 @@ docker compose exec web python manage.py process_ftp_imports
 ```
 
 Registration stores an immutable, SHA-256-deduplicated `ExternalDataFile`
-snapshot and audit event. It does **not** validate, Apply or activate Products,
-Fuel, Rates, Zones, Stock or Suburbs; those existing controlled Django workflows
-remain separate. FTP server addresses and credentials are intentionally not
-managed by this feature.
+snapshot and audit event. Scheduled Fuel checks continue at the configured retry
+interval on enabled days after the start time, so a new delivery can take effect
+on the same day. The scheduler validates and activates eligible Fuel files
+automatically. When validation or activation fails, the current fuel rates stay
+in effect and **Import Centre** shows the error for that file. Manual checks
+register snapshots for review. For Customers, **Process from FTP** validates
+and imports customers.xls after confirmation. Enabled scheduled checks also
+import a valid customers.xls. Its **File history** shows FTP versions and links
+to Customer import records. Products, Rates, Zones, Stock and Suburbs keep
+their existing import workflows.
 
 Toolkit must map the SFTP account's `/uploads` directory and the application
 `/app/ftp_inbox` directory to the same persistent volume. SFTP needs write
@@ -167,6 +173,16 @@ Products/Stock source-row views remain protected; Rates/Zones source rows have
 no direct model-admin editing route. These interface restrictions do not change
 the calculation engine or import/activation services.
 
+The [Carriers configuration source](docs/reviews/CARRIER_CONFIGURATION_SOURCE.md)
+documents how **Add configuration** gets its source account and how **Customers**
+assigns the resulting profiles. **Carriers** remains selected in the menu when
+opening a configuration profile or using **Add configuration** from a service.
+
+In **Customers**, the **From Addresses** column is next to **Name**. The
+**View Addresses** link in the list and Customer record shows addresses assigned
+to that Customer and those shared with all Calculator Customers. The calculator
+user selects an active address manually for each quote.
+
 Active **Administrators** can use **Users** to view, create, edit and deactivate
 non-superuser accounts, reset their passwords and assign one of the normal
 primary access groups (**Administrators**, **Customers**, **Steadfast Users**).
@@ -187,11 +203,17 @@ to those defined in the project. No existing accounts are automatically promoted
 
 ## Audit views
 
-The administration area has two read-only views backed by the same audit table:
+**Audit** is a separate menu section. Two of its read-only views use the same audit table:
 **User activity** (`/admin/audit/useractivity/`) and **System audit**
 (`/admin/audit/auditevent/`). Both use the existing `audit.view_auditevent`
 permission; customer accounts receive no new access. User activity can be
 filtered by date, user, event type and severity, and searched by username or IP.
+
+**Administrators** can also view **User Calculations History** in **Audit** and
+**Saved estimates**. In **Saved estimates**, search by reference and open it to
+see the saved shipment and freight options in a read-only detail. The list has
+no bulk delete action. Authentication gateway migration 0006 grants the two
+view permissions to the existing **Administrators** group.
 
 New activity records cover successful logins, explicit logouts, failed or denied
 logins, and authenticated requests. They record the time, username, IP, action

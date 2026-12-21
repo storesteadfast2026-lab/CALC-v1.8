@@ -66,9 +66,9 @@
             <label>
               <span class="field-label">From Address</span>
               <select id="from_address_id">
-                <option value="">Default / Not selected</option>
+                <option value=""{% if not default_from_address_id %} selected{% endif %}>Select a From Address</option>
                 {% for addr in from_addresses %}
-                  <option value="{{ addr.id }}" {% if addr.is_default %}selected{% endif %}>
+                  <option value="{{ addr.id }}"{% if addr.id == default_from_address_id %} selected{% endif %}>
                     {{ addr.name }} - {{ addr.address_line_1 }}, {{ addr.suburb }} {{ addr.state }} {{ addr.postcode }}
                   </option>
                 {% endfor %}
@@ -102,6 +102,10 @@
           <label>
             <span class="field-label">Tailgate <span class="field-help" title="Tailgate delivery requirement">i</span></span>
             <select id="tailgate"><option>NO</option><option>YES</option></select>
+          </label>
+          <label class="residential-option">
+            <span class="field-label">Residential fee</span>
+            <input type="checkbox" id="residential_fee"{% if client.residential_fee_by_default %} checked{% endif %}>
           </label>
           <label>
             <span class="field-label">Use Preselected SKU Mode <span class="field-help" title="Use the saved product master">i</span></span>
@@ -170,6 +174,19 @@
         </div>
         <div id="calc_status" class="status" aria-live="polite"></div>
         <div id="error" class="error" role="alert"></div>
+        {% if show_quote_diagnostics %}
+        <section id="quote_diagnostics" class="quote-diagnostics" aria-labelledby="quote_diagnostics_title" hidden>
+          <div id="quote_diagnostics_message" aria-live="polite">
+            <h3 id="quote_diagnostics_title"></h3>
+            <p id="quote_diagnostics_context"></p>
+            <ul id="quote_diagnostics_reasons"></ul>
+            <p id="quote_diagnostics_advice"></p>
+          </div>
+          <button id="copy_quote_message" type="button">Copy quote message</button>
+          <span id="quote_copy_status" role="status"></span>
+          <textarea id="quote_copy_text" aria-label="Quote message to copy" readonly hidden></textarea>
+        </section>
+        {% endif %}
         <table id="results" class="results-table">
           <thead class="visually-hidden">
             <tr><th>Carrier</th><th>Service</th><th>Estimate status</th><th>Freight Estimate ex GST</th></tr>
@@ -243,7 +260,9 @@
     </aside>
   </div>
 </main>
+{{ support_messages|json_script:"calculator-support-messages" }}
 <script>
+const supportMessages = JSON.parse(document.getElementById("calculator-support-messages").textContent);
 const CURRENT_CLIENT_CODE = '{{ client.code|escapejs }}';
 function changeActiveClient(clientCode){ window.location.href = `/?client=${encodeURIComponent(clientCode)}`; }
 const PALLET_WEIGHT_KG = Number('{{ pallet_weight_kg|default:"32.5" }}');
@@ -388,7 +407,27 @@ async function productSearch(input, force=false){
   const q=input.value.trim(); const dd=input.parentElement.querySelector('.product_dd');
   if(!force && q.length<2){dd.innerHTML='';return;}
   const res=await fetch(`/api/products/?client=${encodeURIComponent(CURRENT_CLIENT_CODE)}&q=${encodeURIComponent(q)}`).then(r=>r.json());
-  dd.innerHTML=res.results.length ? res.results.map(p=>`<button type="button" onclick='${p.available===false?'pickUnavailableProduct':'pickProduct'}(this, ${JSON.stringify(p)})'>${escapeHtml(p.label)}</button>`).join('') : '<span class="no-results">No products loaded or no matches found</span>';
+  dd.replaceChildren();
+  if (res.results.length) {
+    for (const product of res.results) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = product.label;
+      button.addEventListener('click', () => {
+        if (product.available === false) {
+          pickUnavailableProduct(button, product);
+        } else {
+          pickProduct(button, product);
+        }
+      });
+      dd.append(button);
+    }
+  } else {
+    const empty = document.createElement('span');
+    empty.className = 'no-results';
+    empty.textContent = 'No products loaded or no matches found';
+    dd.append(empty);
+  }
 }
 function pickProduct(btn,p){
   const tr=btn.closest('tr');
@@ -436,7 +475,56 @@ function renderFreightResult(result,index){
   const provisional=String(result.quote_status||'').toUpperCase()==='PROVISIONAL';
   const rateStatus=provisional?'Provisional':'Complete';
   const statusClass=provisional?'rate-status-provisional':'rate-status-complete';
-  return `<tr class="${index===0?'best':''}"><td>${escapeHtml(result.carrier)}</td><td>${escapeHtml(result.service)}</td><td class="rate-status"><span class="${statusClass}">${rateStatus}</span></td><td class="freight-estimate">$${formatNumber(result.estimate_ex_gst)}</td></tr>`;
+  const fee = result.residential_fee
+    ? `<small class="residential-fee-note">Residential fee $${formatNumber(result.residential_fee)}</small>`
+    : '';
+  return `<tr class="${index===0?'best':''}"><td>${escapeHtml(result.carrier)}</td><td>${escapeHtml(result.service)}</td><td class="rate-status"><span class="${statusClass}">${rateStatus}</span></td><td class="freight-estimate">$${formatNumber(result.estimate_ex_gst)}${fee}</td></tr>`;
+}
+const quotePanel=document.getElementById('quote_diagnostics');
+function showQuoteMessage(title,payload,reference,notices,advice){
+  if(!quotePanel) return false;
+  const destination=[payload.suburb,payload.state,payload.postcode].filter(Boolean).join(' ');
+  document.getElementById('quote_diagnostics_title').textContent=title;
+  document.getElementById('quote_diagnostics_context').textContent=[
+    payload.client_code,destination,reference && ('Reference: '+reference)
+  ].filter(Boolean).join(' · ');
+  const list=document.getElementById('quote_diagnostics_reasons');
+  list.replaceChildren();
+  notices.forEach(notice=>{
+    const item=document.createElement('li');
+    if(notice.service){
+      const label=document.createElement('strong');
+      label.textContent=notice.service+(notice.status==='PROVISIONAL' ? ' — Provisional' : ' — No quote');
+      item.append(label);
+    }
+    notice.reasons.forEach(reason=>{
+      const line=document.createElement('div');
+      line.textContent=reason;
+      item.append(line);
+    });
+    list.append(item);
+  });
+  document.getElementById('quote_diagnostics_advice').textContent=advice;
+  quotePanel.hidden=false;
+  return true;
+}
+if(quotePanel){
+  document.getElementById('copy_quote_message').addEventListener('click',async()=>{
+    const message=document.getElementById('quote_diagnostics_message').innerText.trim();
+    const status=document.getElementById('quote_copy_status');
+    const copyText=document.getElementById('quote_copy_text');
+    try{
+      await navigator.clipboard.writeText(message);
+      copyText.hidden=true;
+      status.textContent='Message copied.';
+    }catch{
+      copyText.value=message;
+      copyText.hidden=false;
+      copyText.focus();
+      copyText.select();
+      status.textContent='Press Ctrl+C or use your device’s Copy command.';
+    }
+  });
 }
 async function calculate(){
   const status=document.getElementById('calc_status');
@@ -449,6 +537,11 @@ async function calculate(){
   }
   error.textContent='';
   error.classList.remove('operational-notice');
+  if(quotePanel){
+    quotePanel.hidden=true;
+    document.getElementById('quote_copy_text').hidden=true;
+    document.getElementById('quote_copy_status').textContent='';
+  }
   let cubicMargin;
   try{
     cubicMargin=getValidCubicMargin();
@@ -478,7 +571,7 @@ async function calculate(){
   try{
     const rows=[...document.querySelectorAll('#lines tbody tr')].filter(tr=>!isPlaceholderFreightRow(tr));
     const lines=rows.map(tr=>({product_id:tr.dataset.productId||null,sku:tr.querySelector('.sku').value,quantity:tr.querySelector('.qty').value,freight_type:tr.querySelector('.ftype').value,length_m:tr.querySelector('.len').value,width_m:tr.querySelector('.wid').value,height_m:tr.querySelector('.hei').value,weight_kg:tr.querySelector('.weight').value,cubic_m3:tr.querySelector('.cubic').value}));
-    const payload={client_code:CURRENT_CLIENT_CODE,from_address_id:document.getElementById('from_address_id').value||null,suburb:destinationSuburbInput.value,state:destinationStateInput.value,postcode:destinationPostcodeInput.value,tailgate:document.getElementById('tailgate').value,preselect_sku:document.getElementById('preselect_sku').value,cubic_margin_percent:cubicMargin,lines};
+    const payload={client_code:CURRENT_CLIENT_CODE,from_address_id:document.getElementById('from_address_id').value||null,suburb:destinationSuburbInput.value,state:destinationStateInput.value,postcode:destinationPostcodeInput.value,tailgate:document.getElementById('tailgate').value,residential_fee:document.getElementById('residential_fee').checked?'YES':'NO',preselect_sku:document.getElementById('preselect_sku').value,cubic_margin_percent:cubicMargin,lines};
     const resp=await fetch('/api/calculate/',{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':getCookie('csrftoken')},credentials:'same-origin',body:JSON.stringify(payload)});
     
     let data;
@@ -487,20 +580,28 @@ async function calculate(){
       status.textContent='';
       tbody.innerHTML='';
       const message=data.detail ? `${data.error}: ${data.detail}` : (data.error || `Calculation failed with HTTP ${resp.status}`);
+      if(showQuoteMessage('Quote could not be calculated',payload,data.error_reference,[
+        {reasons:[data.quote_stop_reason || message]}
+      ],resp.status>=500 ? 'Share this message with Customer Service.' : '')) return;
       error.textContent=data.error_reference ? `${message} — Reference: ${data.error_reference}` : message;
       return;
     }
     const results=data.results||[];
+    const hasProvisional=results.some(result=>String(result.quote_status||'').toUpperCase()==='PROVISIONAL');
+    const hasExpandedMessage=data.quote_diagnostics?.length && showQuoteMessage(
+      hasProvisional ? 'Provisional quote — details to check' : 'Why a quote was unavailable',
+      payload,data.quote_reference,data.quote_diagnostics,
+      hasProvisional ? supportMessages.provisional_estimate : supportMessages.unavailable_route
+    );
     if(!results.length){
       status.textContent='No operational freight option is available for this route.';
-      error.textContent='Please contact Steadfast Customer Service for assistance.';
+      if(!hasExpandedMessage) error.textContent=supportMessages.unavailable_route;
       tbody.innerHTML='<tr><td colspan="4" class="empty-result">No available carrier/service result.</td></tr>';
       return;
     }
-    const hasProvisional=results.some(result=>String(result.quote_status||'').toUpperCase()==='PROVISIONAL');
-    if(hasProvisional){
+    if(hasProvisional && !hasExpandedMessage){
       error.classList.add('operational-notice');
-      error.textContent='Provisional estimates use confirmed charges only. Unresolved charges are not included. Please contact Steadfast Customer Service if final confirmation is required.';
+      error.textContent=supportMessages.provisional_estimate;
     }
     status.textContent=`${results.length} freight option(s) found.`;
     tbody.innerHTML=results.map(renderFreightResult).join('');

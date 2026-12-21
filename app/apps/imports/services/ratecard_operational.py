@@ -8,6 +8,7 @@ can be followed deterministically for the configured STH carriers.
 from django.db import transaction
 from django.utils import timezone
 
+from apps.clients.models import Client
 from apps.imports.models import ExternalDataFile
 from apps.imports.services.audit import create_audit_event
 from apps.imports.services.ratecard_chain import SUPPORTED_ROOTS, UNKNOWN
@@ -119,6 +120,14 @@ def get_operational_pair(client):
         if (zones_summary.get(OPERATIONAL_FLAG)
                 and zones_summary.get('operational_rates_source_id') == rates_source.pk):
             return rates_source, zones_source
+    return None
+
+
+def get_shared_ftp_operational_pair():
+    owner = Client.objects.filter(code__iexact='STH', active=True).first()
+    pair = get_operational_pair(owner) if owner else None
+    if pair and any(source.source_method == 'FTP_DROP' for source in pair):
+        return pair
     return None
 
 

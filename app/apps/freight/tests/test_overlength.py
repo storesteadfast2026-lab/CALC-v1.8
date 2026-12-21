@@ -8,7 +8,7 @@ from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase, TestCase
 
 from apps.carriers.models import Carrier, CarrierService, ClientCarrierConfig
-from apps.clients.models import Client
+from apps.clients.models import Client, Customer, CustomerCarrierProfileAssignment
 from apps.freight.services.calculator import (
     FreightCalculatorService, OverlengthNotConfigured, overlength_fee,
 )
@@ -87,6 +87,12 @@ class QuoteTests(TestCase):
         self.config = ClientCarrierConfig.objects.create(
             client=self.client_row, carrier_service=service, cubic_conversion=D('250'),
             overlength_enabled=True, fuel_levy=D('0.30'))
+        customer = Customer.objects.create(
+            code='STH', name='STH', source_row_number=1, linked_client=self.client_row,
+        )
+        CustomerCarrierProfileAssignment.objects.create(
+            customer=customer, profile_account=self.client_row, carrier_service=service,
+        )
         FreightZone.objects.create(client=self.client_row, carrier_service=service, suburb='MELBOURNE',
                                    state='VIC', postcode='3000', zone='MEL')
         FreightRate.objects.create(client=self.client_row, carrier_service=service, zone='MEL', weight_break='1',

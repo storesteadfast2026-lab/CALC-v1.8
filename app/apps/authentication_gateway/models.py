@@ -19,6 +19,8 @@ class InterfaceSettings(models.Model):
         help_text='Minutes between automatic saves of existing records (1–120).',
     )
 
+    customer_service_messages = models.JSONField(default=dict, blank=True, editable=False)
+
     class Meta:
         verbose_name = 'Interface settings'
         verbose_name_plural = 'Interface settings'
@@ -26,6 +28,36 @@ class InterfaceSettings(models.Model):
 
     def __str__(self):
         return 'Interface settings'
+
+
+class LoginSecurityPolicy(models.Model):
+    class IPMode(models.TextChoices):
+        BLOCKLIST = 'blocklist', 'Allow all except blocked IPs'
+        ALLOWLIST = 'allowlist', 'Allow only IPs on the allowlist'
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    two_factor_enabled = models.BooleanField(default=False)
+    authenticator_groups = models.JSONField(null=True, blank=True)
+    ip_mode = models.CharField(max_length=12, choices=IPMode.choices, default=IPMode.BLOCKLIST)
+    allowlist = models.TextField(blank=True)
+    blocklist = models.TextField(blank=True)
+    password_requirements = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=Q(id=1), name='one_login_security_policy')]
+
+    @classmethod
+    def current(cls):
+        return cls.objects.filter(pk=1).first() or cls()
+
+
+class LoginAuthenticator(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    nonce = models.UUIDField(editable=False)
+    key_fingerprint = models.CharField(max_length=64, editable=False)
+    last_step = models.BigIntegerField(default=-1)
+    failed_attempts = models.PositiveSmallIntegerField(default=0)
+    blocked_until = models.DateTimeField(null=True)
 
 
 class CalculatorUserProfile(models.Model):
@@ -94,8 +126,8 @@ class CalculatorUserProfile(models.Model):
                 errors['client_scope'] = 'Customer User must use Single client scope.'
             if self.client_id is None:
                 errors['client'] = 'Customer User requires one client.'
-            elif not self.client.active:
-                errors['client'] = 'Customer User client must be active.'
+            elif not self.client.available_for_user_assignment:
+                errors['client'] = 'This client is unavailable for user assignment.'
             if self.user_id and self.user.is_staff:
                 errors['user'] = 'Customer User cannot have Django Admin access.'
 

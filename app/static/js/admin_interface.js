@@ -64,6 +64,25 @@
     }
   } catch (_) { /* Focus restoration must never block a page. */ }
 
+  const notifications = document.getElementById('admin-notifications');
+  const notificationDialog = document.getElementById('admin-notification-dialog');
+  const messages = notifications?.querySelector('.messagelist');
+  const restoringPost = messages && document.documentElement.classList.contains('admin-post-return');
+  try {
+    if (messages && typeof notificationDialog?.showModal === 'function') {
+      notificationDialog.querySelector('.admin-notification-body').append(messages);
+      notificationDialog.showModal();
+    }
+    if (restoringPost) {
+      document.dispatchEvent(new Event('admin:restore-post-position'));
+    }
+  } finally {
+    document.documentElement.classList.remove('admin-post-return');
+  }
+  if (restoringPost && notificationDialog?.open) {
+    notificationDialog.querySelector('button[autofocus]')?.focus({preventScroll: true});
+  }
+
   if (!changeForm || !settings?.enabled || !snapshot) return;
   const status = document.createElement('p');
   status.className = 'admin-autosave-status';

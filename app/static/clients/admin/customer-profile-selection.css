@@ -1,0 +1,80 @@
+.customer-profile-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+#customer-profile-form {
+    margin-top: 12px;
+}
+
+#customer-profile-form button {
+    padding: 5px 10px;
+}
+
+#customer-profile-form button:disabled {
+    cursor: default;
+    opacity: .55;
+}
+
+.customer-profile-options {
+    display: grid;
+    flex-basis: 100%;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.75rem), 1fr));
+    gap: 8px;
+    min-width: 0;
+    padding: 6px 0;
+}
+
+.customer-profile-options label {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    background: var(--darkened-bg);
+}
+
+.customer-profile-options label:has(input:checked, input:indeterminate) {
+    border-color: var(--primary);
+    background: var(--selected-bg);
+}
+
+.customer-profile-options label:has(input:enabled) {
+    cursor: pointer;
+}
+
+.customer-profile-options label > span {
+    overflow-wrap: anywhere;
+}
+
+.customer-profile-options label > input[data-profile] + span {
+    font-size: inherit;
+    font-weight: normal;
+}
+
+.customer-profile-options strong,
+.customer-profile-options small {
+    display: block;
+}
+
+.customer-profile-options small {
+    margin-top: 2px;
+    color: var(--body-quiet-color);
+}
+
+.customer-profile-options input {
+    margin: 0;
+}
+
+#customer-profile-picked {
+    flex-basis: 100%;
+    overflow-wrap: anywhere;
+}
+
+#changelist .field-carrier_profile_codes {
+    min-width: 12rem;
+}

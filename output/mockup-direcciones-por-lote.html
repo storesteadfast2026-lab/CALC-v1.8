@@ -1,0 +1,104 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Asignación de direcciones por lote</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f4;color:#17332e;font:15px system-ui,sans-serif}header{background:#123e34;color:#fff;padding:24px max(5vw,20px)}header p{margin:0 0 6px;color:#cfdfd8}h1{margin:0;font-size:28px}h2{font-size:17px;margin:0 0 12px}main{max-width:1260px;margin:22px auto;padding:0 20px}.layout{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:16px;align-items:start}.card{background:white;border:1px solid #d4dfda;border-radius:12px;padding:18px;margin-bottom:14px}.actions{display:flex;flex-wrap:wrap;gap:8px}.address-picker label{display:block;font-size:17px;font-weight:700;margin-bottom:10px}.address-picker select{width:min(100%,320px)}.address-picker p{margin:8px 0 0}button,select,input{font:inherit}button,select,input[type=search]{border:1px solid #bdcfc6;border-radius:7px;padding:8px 11px;background:white;color:inherit}button{cursor:pointer}button[aria-pressed=true],button.primary{background:#123e34;color:white;border-color:#123e34}button:disabled{opacity:.47;cursor:default}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #007fab;outline-offset:2px}.toolbar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.toolbar input{flex:1;min-width:150px}.actions{align-items:center;margin:12px 0}small,.muted{color:#52675f}.table{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:510px}th,td{border-bottom:1px solid #e3ebe6;padding:10px;text-align:left}thead{background:#eff5f0}tr.selected{background:#f1f8f2}.badge{font-size:13px;border-radius:15px;padding:4px 8px;background:#e8f2ea;white-space:nowrap;display:inline-block}.badge.off{background:#f0f1f1;color:#4d5f57}.counter{margin:0 0 8px;font-weight:600}.notice{min-height:1.2em;margin:10px 0 0;color:#21583e}.preview label{display:block;margin:0 0 6px}.preview select{width:100%}.origin{margin-top:15px;background:#e8f2ea;border-radius:8px;padding:12px}.origin strong{display:block;margin-bottom:6px}.origin select{margin-top:5px}.preview h2{margin-bottom:16px}@media(max-width:850px){.layout{grid-template-columns:1fr}}
+</style>
+<header><p>Administración · Clientes</p><h1>Asignación de direcciones por lote</h1></header>
+<main><div class="layout"><div>
+<section class="card address-picker"><label for="sites">From Addresses</label><select id="sites"></select><p id="siteCount" class="muted" aria-live="polite"></p></section>
+<section class="card"><h2>Clientes</h2><div class="toolbar"><input type="search" id="query" aria-label="Buscar clientes" placeholder="Buscar por código o nombre"><select id="filter" aria-label="Filtrar clientes"><option value="all">Todos los clientes</option><option value="assigned">Con esta dirección</option><option value="available">Sin esta dirección</option></select></div>
+<div class="actions"><button id="all">Seleccionar todos los filtrados</button><button id="clear">Limpiar selección</button></div>
+<p id="count" class="counter" aria-live="polite"></p>
+<div class="table"><table><thead><tr><th scope="col"><input id="checkAll" type="checkbox" aria-label="Seleccionar clientes filtrados"></th><th scope="col">Código</th><th scope="col">Cliente</th><th scope="col">Esta dirección</th><th scope="col">Origen predeterminado</th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+<section class="card"><h2>Aplicar a los clientes seleccionados</h2><div class="actions"><select id="action" aria-label="Asignación por lote"><option value="alt">Agregar dirección</option><option value="default">Hacer predeterminada</option><option value="remove">Quitar dirección</option></select><button id="save" class="primary">Guardar asignaciones</button></div><p class="muted" id="hint"></p><p class="notice" role="status" id="message"></p></section>
+</div><aside class="card preview"><h2>Vista previa · Calculadora</h2><label for="previewClient">Select Customer to View</label><select id="previewClient"></select><div class="origin"><strong>Origen de despacho</strong><div id="origin"></div></div><p class="muted" style="margin-bottom:0;margin-top:13px">La vista previa se actualiza al guardar. Datos de ejemplo.</p></aside></div></main>
+<script>
+const sites={wood:'Woodville North',syd:'Sídney',bris:'Brisbane'};
+const clients={BAB:{name:'Base Bikes',addresses:['wood'],primary:'wood'},ARL:{name:'Arlec',addresses:['wood','syd'],primary:'wood'},STH:{name:'Nexion Oceania',addresses:['syd'],primary:'syd'},DEMO:{name:'Cliente de ejemplo',addresses:['wood','bris'],primary:'wood'}};
+const siteIds=Object.keys(sites), codes=Object.keys(clients), selected=new Set();
+const el=id=>document.getElementById(id);
+let active='wood';
+el('sites').innerHTML=siteIds.map(site=>'<option value="'+site+'">'+sites[site]+'</option>').join('');
+el('sites').value=active;
+el('previewClient').innerHTML=codes.map(code=>'<option value="'+code+'">'+code+' · '+clients[code].name+'</option>').join('');
+function filtered(){
+ const query=el('query').value.trim().toLowerCase(), filter=el('filter').value;
+ return codes.filter(code=>{
+  const customer=clients[code], matches=(code+' '+customer.name).toLowerCase().includes(query);
+  const assigned=customer.addresses.includes(active);
+  return matches&&(filter==='all'||(filter==='assigned'&&assigned)||(filter==='available'&&!assigned));
+ });
+}
+function apply(customer,action){
+ const assigned=customer.addresses.includes(active);
+ if(action==='remove'){
+  if(!assigned)return 'unchanged';
+  if(customer.primary===active)return 'primary';
+  customer.addresses=customer.addresses.filter(site=>site!==active);
+  return 'updated';
+ }
+ if(assigned&&(action==='alt'||customer.primary===active))return 'unchanged';
+ if(!assigned)customer.addresses.push(active);
+ if(action==='default'||!customer.primary)customer.primary=active;
+ return 'updated';
+}
+function preview(){
+ const customer=clients[el('previewClient').value];
+ const order=[customer.primary,...customer.addresses.filter(site=>site!==customer.primary)];
+ el('origin').innerHTML=customer.addresses.length<2?(sites[customer.primary]||'Sin dirección asignada'):'<select aria-label="Origen para esta cotización">'+order.map(site=>'<option>'+sites[site]+(site===customer.primary?' · Predeterminada':'')+'</option>').join('')+'</select>';
+}
+function render(){
+ const visible=filtered(), visibleSelection=visible.filter(code=>selected.has(code)).length;
+ const total=codes.filter(code=>clients[code].addresses.includes(active)).length;
+ el('siteCount').textContent=total+(total===1?' cliente asignado':' clientes asignados');
+ el('rows').innerHTML=visible.map(code=>{
+  const customer=clients[code], assigned=customer.addresses.includes(active), checked=selected.has(code);
+  return '<tr'+(checked?' class="selected"':'')+'><td><input type="checkbox" aria-label="Seleccionar '+code+'" data-code="'+code+'"'+(checked?' checked':'')+'></td><th scope="row">'+code+'</th><td>'+customer.name+'</td><td><span class="badge'+(assigned?'':' off')+'">'+(assigned?(customer.primary===active?'Predeterminada':'Alternativa'):'Sin asignar')+'</span></td><td>'+(sites[customer.primary]||'Sin asignar')+'</td></tr>';
+ }).join('')||'<tr><td colspan="5">No hay clientes que coincidan con el filtro.</td></tr>';
+ el('count').textContent=selected.size+' seleccionados'+(selected.size?' · '+[...selected].join(', '):'')+(selected.size>visibleSelection?' · '+(selected.size-visibleSelection)+' fuera del filtro':'');
+ el('checkAll').disabled=!visible.length;
+ el('checkAll').checked=visible.length>0&&visibleSelection===visible.length;
+ el('checkAll').indeterminate=visibleSelection>0&&visibleSelection<visible.length;
+ el('all').disabled=!visible.length||visibleSelection===visible.length;
+ el('clear').disabled=!selected.size;
+ el('save').disabled=!selected.size;
+ const hints={alt:'Agrega '+sites[active]+' como alternativa y conserva el origen predeterminado actual.',default:'La calculadora abrirá con '+sites[active]+'. El origen anterior seguirá disponible como alternativa.',remove:'Quita '+sites[active]+' de los clientes seleccionados que la tienen como alternativa. Si es predeterminada, primero asigna otra.'};
+ el('hint').textContent=hints[el('action').value];
+}
+function refresh(){el('message').textContent='';render();}
+el('sites').onchange=event=>{
+ active=event.target.value;
+ selected.clear();
+ refresh();
+};
+el('query').oninput=refresh;
+el('filter').onchange=refresh;
+el('action').onchange=refresh;
+el('rows').onchange=event=>{
+ const {code}=event.target.dataset;
+ if(!code)return;
+ if(event.target.checked)selected.add(code);else selected.delete(code);
+ refresh();
+ el('rows').querySelector('[data-code="'+code+'"]').focus();
+};
+el('checkAll').onchange=event=>{
+ const checked=event.target.checked;
+ filtered().forEach(code=>checked?selected.add(code):selected.delete(code));
+ refresh();
+};
+el('all').onclick=()=>{filtered().forEach(code=>selected.add(code));refresh();el('clear').focus();};
+el('clear').onclick=()=>{selected.clear();refresh();el('query').focus();};
+el('previewClient').onchange=preview;
+el('save').onclick=()=>{
+ const batch=[...selected], result={updated:[],unchanged:[],primary:[]};
+ batch.forEach(code=>result[apply(clients[code],el('action').value)].push(code));
+ if(batch.length===1)el('previewClient').value=batch[0];
+ selected.clear();render();preview();
+ const messages=[];
+ if(result.updated.length)messages.push('Asignaciones actualizadas: '+result.updated.join(', ')+'.');
+ if(result.primary.length)messages.push('Elige otro origen predeterminado antes de quitar esta dirección para '+result.primary.join(', ')+'.');
+ if(result.unchanged.length)messages.push('Sin cambios para '+result.unchanged.join(', ')+'.');
+ el('message').textContent=messages.join(' ');
+};
+render();preview();
+</script></html>

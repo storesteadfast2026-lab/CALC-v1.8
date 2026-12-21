@@ -27,6 +27,9 @@ INSTALLED_APPS = [
 ]
 
 AUTHENTICATION_BACKENDS = ['apps.authentication_gateway.credentials.UppercaseModelBackend']
+AUTH_PASSWORD_VALIDATORS = [
+    {'NAME': 'apps.authentication_gateway.password_policy.GroupPasswordValidator'},
+]
 
 MIDDLEWARE = [
     'apps.authentication_gateway.admin_interface.AdminInterfaceMiddleware',
@@ -153,5 +156,7 @@ EMAIL_TIMEOUT = int(os.getenv('EMAIL_TIMEOUT', '20'))
 DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', EMAIL_HOST_USER)
 
 APP_VERSION = (BASE_DIR / 'VERSION').read_text(encoding='utf-8').strip()
+# Temporary user-facing quote details for acceptance testing.
+CALCULATOR_QUOTE_DIAGNOSTICS = True
 
 

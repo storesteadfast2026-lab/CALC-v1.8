@@ -1,0 +1,54 @@
+{
+  "widths": [
+    {
+      "width": 1366,
+      "scroll": 1351,
+      "carriers": 10,
+      "services": 11,
+      "styleLoaded": "\"Segoe UI\", system-ui, Roboto, \"Helvetica Neue\", Arial, sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", \"Noto Color Emoji\"",
+      "identity": 408.234375
+    },
+    {
+      "width": 1035,
+      "scroll": 1020,
+      "carriers": 10,
+      "services": 11,
+      "styleLoaded": "\"Segoe UI\", system-ui, Roboto, \"Helvetica Neue\", Arial, sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", \"Noto Color Emoji\"",
+      "identity": 269.21875
+    },
+    {
+      "width": 760,
+      "scroll": 750,
+      "carriers": 10,
+      "services": 11,
+      "styleLoaded": "\"Segoe UI\", system-ui, Roboto, \"Helvetica Neue\", Arial, sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", \"Noto Color Emoji\"",
+      "identity": 620.328125
+    },
+    {
+      "width": 390,
+      "scroll": 380,
+      "carriers": 10,
+      "services": 11,
+      "styleLoaded": "\"Segoe UI\", system-ui, Roboto, \"Helvetica Neue\", Arial, sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", \"Noto Color Emoji\"",
+      "identity": 250.328125
+    },
+    {
+      "width": 320,
+      "scroll": 310,
+      "carriers": 10,
+      "services": 11,
+      "styleLoaded": "\"Segoe UI\", system-ui, Roboto, \"Helvetica Neue\", Arial, sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", \"Noto Color Emoji\"",
+      "identity": 180.328125
+    }
+  ],
+  "controls": {
+    "added": true,
+    "cancelled": true,
+    "label": "TEST",
+    "focused": true,
+    "uniqueIds": true,
+    "toggled": true,
+    "editorOpen": true
+  },
+  "errors": []
+}

@@ -2,8 +2,8 @@
 from functools import lru_cache
 
 from apps.imports.models import ExternalDataFile, RateCardLine, ZoneSourceRow
-from apps.imports.services.fuel import parse_fuel_rows, read_file_bytes
-from apps.imports.services.ratecard_operational import get_operational_pair
+from apps.imports.services.fuel import active_fuel_rates, get_active_fuel_file
+from apps.imports.services.ratecard_operational import get_operational_pair, get_shared_ftp_operational_pair
 from apps.imports.services.ratecard_walk import (
     ROOTS, Case, COMPLETE, PARTIAL, Sources, _cards, _zones, walk_case,
 )
@@ -21,47 +21,43 @@ class ActiveFuelFileMissing(FileNotFoundError):
 
 
 @lru_cache(maxsize=8)
-def _sources(rates_id, zones_id, fuel_id, rates_hash, zones_hash, fuel_hash):
+def _sources(rates_id, zones_id, fuel_id, rates_hash, zones_hash, fuel_hash, shared_fuel):
     rates_source = ExternalDataFile.objects.get(pk=rates_id, sha256=rates_hash)
     zones_source = ExternalDataFile.objects.get(pk=zones_id, sha256=zones_hash)
-    fuel_source = ExternalDataFile.objects.get(pk=fuel_id, sha256=fuel_hash)
     try:
-        fuel_content = read_file_bytes(fuel_source)
+        fuel_rates = active_fuel_rates(fuel_id, fuel_hash, shared_fuel)
     except FileNotFoundError as exc:
-        raise ActiveFuelFileMissing(fuel_source) from exc
-    fuel_rows, _ = parse_fuel_rows(fuel_content)
+        raise ActiveFuelFileMissing(ExternalDataFile.objects.get(pk=fuel_id)) from exc
     return Sources(
         rates_sha256=rates_source.sha256,
         zones_sha256=zones_source.sha256,
-        fuel_sha256=fuel_source.sha256,
+        fuel_sha256=fuel_hash,
         cards=_cards(RateCardLine.objects.filter(
             external_file=rates_source,
         ).order_by('source_row').values()),
         zones=_zones(ZoneSourceRow.objects.filter(
             external_file=zones_source,
         ).order_by('source_row').values()),
-        fuel={row.master_rate: row.rate for row in fuel_rows if row.rate is not None},
+        fuel=fuel_rates,
     )
 
 
 class OperationalRateEngine:
     def __init__(self, client):
-        self.pair = get_operational_pair(client)
+        own_pair = get_operational_pair(client)
+        self.pair = own_pair or get_shared_ftp_operational_pair()
+        self.uses_shared_pair = own_pair is None and self.pair is not None
         self.fuel_source = None
         self.sources = None
         if not self.pair:
             return
-        self.fuel_source = (
-            ExternalDataFile.objects
-            .filter(client=client, file_type='FUEL', status='ACTIVE')
-            .order_by('-activated_at', '-pk')
-            .first()
-        )
+        self.fuel_source = get_active_fuel_file(client)
         if self.fuel_source:
             rates_source, zones_source = self.pair
             self.sources = _sources(
                 rates_source.pk, zones_source.pk, self.fuel_source.pk,
                 rates_source.sha256, zones_source.sha256, self.fuel_source.sha256,
+                bool((self.fuel_source.import_summary or {}).get('shared_ftp')),
             )
 
     @property
@@ -75,7 +71,7 @@ class OperationalRateEngine:
         service = (cfg.carrier_service.service_code or '').strip().upper()
         return (carrier, service) in ROOTS
 
-    def quote(self, cfg, request, consolidated, *, audit=None):
+    def quote(self, cfg, request, consolidated, *, customer_code='STH', audit=None):
         carrier = (cfg.carrier_service.carrier.code or '').strip().upper()
         service = (cfg.carrier_service.service_code or '').strip().upper()
         if self.sources is None:
@@ -88,6 +84,7 @@ class OperationalRateEngine:
         case = Case(
             carrier=carrier,
             service=service,
+            customer=customer_code,
             suburb=request.suburb,
             state=request.state,
             postcode=str(request.postcode or ''),

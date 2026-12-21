@@ -1,0 +1,85 @@
+.account-section-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    background: var(--header-bg);
+}
+
+.account-section-heading h2 {
+    margin: 0;
+    padding: 8px;
+    font-weight: 400;
+    font-size: 0.8125rem;
+    text-align: left;
+    color: var(--header-link-color);
+}
+
+.account-section-heading .object-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+}
+
+.account-section-heading .object-tools li {
+    height: auto;
+    margin: 0;
+}
+
+.account-section-heading .object-tools a.addlink {
+    --object-tools-bg: light-dark(#124f76, #0e4060);
+    --object-tools-hover-bg: light-dark(#103e61, #0b334e);
+    --object-tools-fg: #fff;
+    border: 1px solid light-dark(#a0c7dc, #86b5d1);
+}
+
+#account-editor {
+    background: var(--body-bg);
+    color: var(--body-fg);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 0;
+    width: min(64rem, calc(100% - 2rem));
+    max-width: none;
+}
+
+#account-editor::backdrop {
+    background: rgb(0 0 0 / 45%);
+}
+
+#account-editor header,
+#account-editor > form {
+    padding: .75rem 1rem;
+    background: var(--darkened-bg);
+}
+
+#account-editor-title {
+    margin: 0;
+}
+
+#account-editor > form {
+    text-align: right;
+}
+
+#account-editor iframe {
+    display: block;
+    border: 0;
+    width: 100%;
+    height: min(70vh, 44rem);
+}
+
+#account-active-status {
+    position: fixed;
+    z-index: 10;
+    inset: auto 1rem 1rem auto;
+    max-width: calc(100vw - 2rem);
+    padding: .75rem 1rem;
+    background: var(--message-error-bg);
+    color: var(--body-fg);
+}
+
+#account-active-status:empty {
+    display: none;
+}

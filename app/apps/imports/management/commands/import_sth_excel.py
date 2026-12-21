@@ -5,7 +5,7 @@ from django.db import transaction
 from django.utils import timezone
 from openpyxl import load_workbook
 from apps.clients.models import Client, FreightCalculator
-from apps.locations.models import Suburb, FromAddress
+from apps.locations.models import FromAddress, FromAddressCustomer, Suburb
 from apps.products.models import Product
 from apps.carriers.models import Carrier, CarrierService, ClientCarrierConfig
 from apps.rates.models import (
@@ -74,7 +74,12 @@ class Command(BaseCommand):
             archived_at=None,
             defaults={'name': 'STH Freight Calculator', 'version': 'V2026.R2'},
         )
-        FromAddress.objects.get_or_create(client=client, name='Default STH FROM', defaults={'suburb': '', 'state': '', 'postcode': '', 'is_default': True})
+        origin, created = FromAddress.objects.get_or_create(
+            client=client, name='Default STH FROM',
+            defaults={'suburb': '', 'state': '', 'postcode': '', 'is_default': True},
+        )
+        if created:
+            FromAddressCustomer.objects.create(address=origin, customer=client)
 
         operational_only = options['operational_only']
         if options['replace']:

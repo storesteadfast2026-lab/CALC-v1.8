@@ -1,22 +1,107 @@
+import json
+import logging
+
 from django.contrib import admin
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.mail import EmailMessage
+from django.http import HttpResponseNotAllowed, HttpResponseRedirect, JsonResponse
+from django.urls import path, reverse
 from django.utils.html import format_html
-from django.core.exceptions import PermissionDenied
-from django.http import HttpResponseRedirect
-from django.urls import reverse
 
 from config.admin_widgets import NumericUnitAdminMixin
 
 from .forms import CalculatorUserProfileAdminForm
 from .models import CalculatorUserProfile, InterfaceSettings
+from .support_messages import (
+    CONTACT_FIELDS, FTP_MESSAGE_FIELDS, FTP_REPORT_DEFAULT_MESSAGE, MESSAGE_DEFAULTS, InterfaceSettingsForm,
+)
 from django.db.models import Q
 from apps.clients.models import Client
 from .credentials import UppercaseAdminPasswordChangeForm
 
 
+logger = logging.getLogger(__name__)
+
+
 @admin.register(InterfaceSettings)
 class InterfaceSettingsAdmin(NumericUnitAdminMixin, admin.ModelAdmin):
     numeric_units = {'autosave_minutes': 'min'}
-    fields = ('enter_moves_to_next_field', 'autosave_enabled', 'autosave_minutes')
+    form = InterfaceSettingsForm
+    fieldsets = (
+        (None, {'fields': ('enter_moves_to_next_field', 'autosave_enabled', 'autosave_minutes')}),
+        ('Customer Service', {
+            'fields': (*CONTACT_FIELDS, *MESSAGE_DEFAULTS, 'support_message_preview'),
+            'description': (
+                'Use {contact} to insert the contact details. '
+                'Leave a message blank to use the default wording.'
+            ),
+        }),
+        ('FTP Messages', {'fields': (FTP_MESSAGE_FIELDS[0], (FTP_MESSAGE_FIELDS[1], 'ftp_test_button'))}),
+    )
+    readonly_fields = ('support_message_preview', 'ftp_test_button')
+
+    class Media:
+        js = ('admin/interface_support_preview.js',)
+
+    @admin.display(description='Message preview')
+    def support_message_preview(self, obj):
+        return format_html(
+            '<div data-support-message-preview="{}"></div>',
+            json.dumps(MESSAGE_DEFAULTS),
+        )
+
+    @admin.display(description='Test email')
+    def ftp_test_button(self, obj):
+        return format_html(
+            '<button type="button" class="button" data-ftp-test-url="{}">Send test email</button>'
+            '<div data-ftp-test-status role="status"></div>',
+            reverse('admin:authentication_gateway_interfacesettings_ftp_test', current_app=self.admin_site.name),
+        )
+
+    def get_urls(self):
+        return [
+            path('ftp-test/', self.admin_site.admin_view(self.send_ftp_test),
+                 name='authentication_gateway_interfacesettings_ftp_test'),
+            *super().get_urls(),
+        ]
+
+    def send_ftp_test(self, request):
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+        if request.method != 'POST':
+            return HttpResponseNotAllowed(['POST'])
+        fields = self.form.base_fields
+        try:
+            recipient = fields['ftp_report_recipient'].clean(request.POST.get('ftp_report_recipient'))
+        except ValidationError:
+            recipient = ''
+        if not recipient:
+            return JsonResponse({'message': 'Enter a valid email recipient.'}, status=400)
+        try:
+            message = fields['ftp_report_message'].clean(request.POST.get('ftp_report_message'))
+        except ValidationError:
+            return JsonResponse({'message': 'The email message must be 2,000 characters or fewer.'}, status=400)
+
+        email = EmailMessage(
+            '[Test] FTP import results',
+            '\n\n'.join([
+                message or FTP_REPORT_DEFAULT_MESSAGE,
+                'Sample results',
+                'products.xls — OK (with items to review)\n'
+                'Products imported: 2\nProducts not imported: 1\n'
+                '- SAMPLE-SKU: Missing product dimensions.',
+                'fuel.xls — Failed\nNo records were applied.\n- Required column missing.',
+            ]),
+            to=[recipient],
+        )
+        try:
+            sent = email.send()
+        except OSError:
+            logger.exception('Could not send FTP test email')
+            sent = 0
+        if not sent:
+            return JsonResponse({'message': 'Could not send the test email.'}, status=502)
+        return JsonResponse({'message': 'Test email sent.'})
 
     def changelist_view(self, request, extra_context=None):
         if not self.has_view_or_change_permission(request):
@@ -171,14 +256,82 @@ except _NotRegistered:
     pass
 
 
+class AccountDialogAdminMixin:
+    def changeform_view(self, request, object_id=None, form_url='', extra_context=None):
+        is_account_dialog = request.GET.get('_account_dialog') == '1' and request.GET.get('_popup') == '1'
+        if is_account_dialog:
+            extra_context = {**(extra_context or {}), 'is_account_dialog': True}
+        response = super().changeform_view(request, object_id, form_url, extra_context)
+        if is_account_dialog:
+            response['X-Frame-Options'] = 'SAMEORIGIN'
+            if 'popup_response_data' in (getattr(response, 'context_data', None) or {}):
+                response.template_name = 'admin/account_dialog_saved.html'
+        return response
+
+
 @admin.register(_User)
-class STHUserAdmin(_DjangoUserAdmin):
-    change_password_form = UppercaseAdminPasswordChangeForm
+class STHUserAdmin(AccountDialogAdminMixin, _DjangoUserAdmin):
+    class Media:
+        js = ('js/user_client_scope.js',)
+
     """Group-based account and calculator-access administration."""
 
+    change_password_form = UppercaseAdminPasswordChangeForm
+    change_list_template = 'admin/users_groups_change_list.html'
     form = STHUserChangeForm
     add_form = STHUserCreationForm
     inlines = ()
+
+    def get_urls(self):
+        return [
+            path(
+                '<int:object_id>/active/',
+                self.admin_site.admin_view(self.set_active),
+                name='auth_user_set_active',
+            ),
+            *super().get_urls(),
+        ]
+
+    def set_active(self, request, object_id):
+        if request.method != 'POST':
+            return HttpResponseNotAllowed(['POST'])
+        user = self.get_object(request, str(object_id))
+        if user is None or not self.has_change_permission(request, user):
+            raise PermissionDenied
+        value = request.POST.get('active')
+        if value not in ('0', '1'):
+            return JsonResponse({'error': 'Invalid account status.'}, status=400)
+        active = value == '1'
+        if user.pk == request.user.pk and not active:
+            return JsonResponse({'error': 'You cannot deactivate your own account here.'}, status=400)
+        if user.is_active != active:
+            user.is_active = active
+            user.save(update_fields=['is_active'])
+            self.log_change(request, user, 'Activated account.' if active else 'Deactivated account.')
+        return JsonResponse({'active': user.is_active})
+
+    @admin.display(description='Active', ordering='is_active')
+    def active_toggle(self, user):
+        return format_html(
+            '<input type="checkbox" aria-label="Active: {}" data-account-active="{}"'
+            ' data-user-id="{}" disabled{}>',
+            user.username,
+            reverse('admin:auth_user_set_active', args=[user.pk], current_app=self.admin_site.name),
+            user.pk,
+            ' checked' if user.is_active else '',
+        )
+
+    def changelist_view(self, request, extra_context=None):
+        group_admin = self.admin_site.get_model_admin(Group)
+        context = dict(extra_context or {})
+        if group_admin.has_view_or_change_permission(request):
+            context.update(
+                show_groups=True,
+                groups=group_admin.get_queryset(request).order_by('name'),
+                can_add_group=group_admin.has_add_permission(request),
+            )
+        return super().changelist_view(request, extra_context=context)
+
     fieldsets = (
         (
             'Account',
@@ -198,6 +351,8 @@ class STHUserAdmin(_DjangoUserAdmin):
                 'fields': (
                     'primary_access_group',
                     'calculator_client',
+                    'calculator_client_scope',
+                    'calculator_allowed_clients',
                     'effective_access_summary',
                 ),
                 'description': (
@@ -227,6 +382,8 @@ class STHUserAdmin(_DjangoUserAdmin):
                     'is_active',
                     'primary_access_group',
                     'calculator_client',
+                    'calculator_client_scope',
+                    'calculator_allowed_clients',
                     'password1',
                     'password2',
                 ),
@@ -237,7 +394,7 @@ class STHUserAdmin(_DjangoUserAdmin):
     list_display = (
         'username',
         'email',
-        'is_active',
+        'active_toggle',
         'primary_group',
         'calculator_status',
         'calculator_role',
@@ -400,6 +557,8 @@ class STHUserAdmin(_DjangoUserAdmin):
             obj,
             form.cleaned_data['primary_access_group'],
             form.cleaned_data.get('calculator_client'),
+            client_scope=form.cleaned_data.get('calculator_client_scope'),
+            allowed_clients=form.cleaned_data.get('calculator_allowed_clients'),
         )
 
     def has_module_permission(self, request):
@@ -424,7 +583,7 @@ admin.site.unregister(Group)
 
 
 @admin.register(Group)
-class ProtectedGroupAdmin(_DjangoGroupAdmin):
+class ProtectedGroupAdmin(AccountDialogAdminMixin, _DjangoGroupAdmin):
     """Group permissions can only be managed by an active Super User."""
 
     def has_module_permission(self, request):

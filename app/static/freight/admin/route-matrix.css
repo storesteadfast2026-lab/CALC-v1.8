@@ -1,3 +1,32 @@
+.route-matrix-list {
+    border-collapse: separate;
+    border-spacing: 0;
+    width: 100%;
+}
+
+.route-matrix-calculation:not(:last-child)::after {
+    content: "";
+    display: table-row;
+    height: .65rem;
+}
+
+.route-matrix-calculation > tr:first-child > * {
+    background: var(--darkened-bg);
+    border-top: 1px solid var(--body-quiet-color);
+}
+
+.route-matrix-calculation > tr > :first-child {
+    border-inline-start: 1px solid var(--body-quiet-color);
+}
+
+.route-matrix-calculation > tr > :last-child {
+    border-inline-end: 1px solid var(--body-quiet-color);
+}
+
+.route-matrix-calculation > tr:last-child > td {
+    border-bottom: 1px solid var(--body-quiet-color);
+}
+
 .route-matrix table {
     width: 100%;
 }

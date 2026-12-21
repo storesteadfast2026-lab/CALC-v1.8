@@ -1,6 +1,7 @@
 from django.contrib.auth.models import Group
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.db.models import Q
 
 from apps.clients.models import Client
 
@@ -26,6 +27,10 @@ class CalculatorAccessDenied(PermissionDenied):
     pass
 
 
+class QuotesDisabled(CalculatorAccessDenied):
+    pass
+
+
 def get_calculator_profile(user) -> CalculatorUserProfile:
     if not user or not user.is_authenticated:
         raise CalculatorAccessDenied('Authentication is required.')
@@ -44,50 +49,56 @@ def get_calculator_profile(user) -> CalculatorUserProfile:
     return profile
 
 
-def allowed_clients_for(user):
+def allowed_clients_for(user, *, for_quoting=False):
     profile = get_calculator_profile(user)
-    active_clients = Client.objects.filter(active=True).order_by('code')
+    status_filter = Client.CAN_QUOTE if for_quoting else Q(active=True)
+    available_clients = Client.objects.filter(status_filter).order_by('code')
+    return _clients_in_scope(profile, available_clients)
 
+
+def _clients_in_scope(profile, available_clients):
     if profile.role == CalculatorUserProfile.Role.CUSTOMER_USER:
-        if not profile.client_id or not profile.client.active:
-            return active_clients.none()
-        return active_clients.filter(pk=profile.client_id)
+        return available_clients.filter(pk=profile.client_id)
 
     if profile.role == CalculatorUserProfile.Role.INTERNAL_USER:
         if profile.client_scope == CalculatorUserProfile.ClientScope.ALL_CLIENTS:
-            return active_clients
+            return available_clients
         if profile.client_scope == CalculatorUserProfile.ClientScope.SELECTED_CLIENTS:
-            return active_clients.filter(
+            return available_clients.filter(
                 authorized_internal_users=profile,
             ).distinct()
 
-    return active_clients.none()
+    return available_clients.none()
 
 
-def resolve_authorized_client(user, requested_client_code=None) -> Client:
+def resolve_authorized_client(user, requested_client_code=None, *, for_quoting=False) -> Client:
     profile = get_calculator_profile(user)
-    clients = allowed_clients_for(user)
+    clients = allowed_clients_for(user, for_quoting=for_quoting)
     requested_code = (requested_client_code or '').strip()
 
     if profile.role == CalculatorUserProfile.Role.CUSTOMER_USER:
         client = clients.first()
-        if client is None:
-            raise CalculatorAccessDenied('No active client is assigned to this user.')
-        if requested_code and requested_code.casefold() != client.code.casefold():
-            raise CalculatorAccessDenied('This user cannot access the requested client.')
-        return client
-
-    if requested_code:
+        if client:
+            if requested_code and requested_code.casefold() != client.code.casefold():
+                raise CalculatorAccessDenied('This user cannot access the requested client.')
+            return client
+        error = 'No active client is assigned to this user.'
+    elif requested_code:
         client = clients.filter(code__iexact=requested_code).first()
-        if client is None:
-            raise CalculatorAccessDenied('This user cannot access the requested client.')
+        error = 'This user cannot access the requested client.'
+    else:
+        client = clients.filter(code__iexact='STH').first() or clients.first()
+        error = 'No active client is available to this user.'
+    if client:
         return client
 
-    preferred = clients.filter(code__iexact='STH').first()
-    client = preferred or clients.first()
-    if client is None:
-        raise CalculatorAccessDenied('No active client is available to this user.')
-    return client
+    if for_quoting:
+        disabled = _clients_in_scope(profile, Client.objects.filter(quoting_enabled=False))
+        if requested_code:
+            disabled = disabled.filter(code__iexact=requested_code)
+        if disabled.exists():
+            raise QuotesDisabled('Quoting is disabled for this customer account.')
+    raise CalculatorAccessDenied(error)
 
 
 def is_django_administrator(user) -> bool:
@@ -130,7 +141,9 @@ def primary_access_group_for(user) -> str:
 
 
 @transaction.atomic
-def configure_user_from_primary_group(user, group_name: str, client=None):
+def configure_user_from_primary_group(
+    user, group_name: str, client=None, *, client_scope=None, allowed_clients=None,
+):
     """Synchronise group, calculator profile and staff status.
 
     Permissions remain owned by Django Groups. The calculator profile keeps
@@ -149,9 +162,18 @@ def configure_user_from_primary_group(user, group_name: str, client=None):
             f'Group "{group_name}" does not exist. Run setup_access_roles first.'
         )
 
+    scopes = CalculatorUserProfile.ClientScope
+    if group_name == STEADFAST_USERS_GROUP and client_scope:
+        if client_scope not in (scopes.ALL_CLIENTS, scopes.SELECTED_CLIENTS):
+            raise ValidationError('Choose All clients or Selected clients.')
+        if client_scope == scopes.SELECTED_CLIENTS:
+            allowed_clients = tuple(allowed_clients or ())
+            if not any(allowed_client.active for allowed_client in allowed_clients):
+                raise ValidationError('Choose at least one active client.')
+
     if group_name == CUSTOMERS_GROUP:
-        if client is None or not client.active:
-            raise ValidationError('Customers require one active client.')
+        if client is None or not client.available_for_user_assignment:
+            raise ValidationError('Select one client for this customer user.')
         role = CalculatorUserProfile.Role.CUSTOMER_USER
         scope = CalculatorUserProfile.ClientScope.SINGLE_CLIENT
         profile_client = client
@@ -175,7 +197,7 @@ def configure_user_from_primary_group(user, group_name: str, client=None):
         user.is_staff = is_staff
         user.save(update_fields=['is_staff'])
 
-    profile, _ = CalculatorUserProfile.objects.get_or_create(
+    profile, _ = CalculatorUserProfile.objects.select_for_update().get_or_create(
         user=user,
         defaults={
             'role': role,
@@ -184,11 +206,19 @@ def configure_user_from_primary_group(user, group_name: str, client=None):
             'calculator_access': user.is_active,
         },
     )
+    if group_name == STEADFAST_USERS_GROUP:
+        scope = client_scope or profile.client_scope
+        if scope == scopes.SINGLE_CLIENT:
+            scope = scopes.ALL_CLIENTS
+
     profile.role = role
     profile.client_scope = scope
     profile.client = profile_client
     profile.calculator_access = user.is_active
     profile.full_clean()
     profile.save()
-    profile.allowed_clients.clear()
+    if scope != scopes.SELECTED_CLIENTS:
+        profile.allowed_clients.clear()
+    elif client_scope:
+        profile.allowed_clients.set(allowed_clients)
     return profile

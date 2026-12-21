@@ -1,0 +1,87 @@
+{% extends 'admin/base_site.html' %}
+{% load static %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'clients/admin/carrier-profile-assignments.css' %}">
+{% endblock %}
+
+{% block extrahead %}
+  {{ block.super }}
+  <script src="{% static 'clients/admin/carrier-profile-assignments.js' %}" defer></script>
+{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Home</a> &rsaquo;
+  <a href="{% url 'admin:app_list' app_label='clients' %}">Customers</a> &rsaquo; {{ title }}
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <p>The calculator uses these assignments to select carrier profiles.</p>
+  <form method="post" data-profile-assignment>
+    {% csrf_token %}
+    {{ single_field.errors }}{{ multiple_field.errors }}{{ operation_errors }}
+    <fieldset class="module aligned">
+      <div class="form-row">
+        <label for="assignment-search">{% if page.by_customer %}Search customers{% else %}Search carrier profiles{% endif %}</label>
+        <input type="search" id="assignment-search" name="search" value="{{ search }}"
+               maxlength="200" autocomplete="off" data-assignment-search>
+        {% if page.by_customer %}
+          <label for="assignment-carrier">Filter by carrier code</label>
+          <input type="search" id="assignment-carrier" name="carrier_filter" value="{{ carrier_filter }}"
+                 maxlength="80" autocomplete="off" data-assignment-carrier>
+        {% endif %}
+      </div>
+      <div class="form-row">
+        {{ single_field.label_tag }} {{ single_field }}
+        <button type="submit" name="operation" value="assign" class="button default">Assign</button>
+        <button type="submit" name="operation" value="unassign" class="button">Unassign</button>
+        <button type="button" class="button" data-assignment-select-filtered hidden>Select all filtered</button>
+        <button type="button" class="button" data-assignment-clear hidden>Clear selection</button>
+        <p role="status" data-assignment-selection hidden></p>
+        <p class="help" data-assignment-outside-filter hidden>Selected rows outside the current filter are still shown.</p>
+      </div>
+    </fieldset>
+    <div class="module">
+      <table class="assignment-table">
+        <colgroup>
+          <col class="assignment-table-select">
+          <col class="assignment-table-name">
+          <col>
+        </colgroup>
+        <thead>
+          <tr>
+            <th scope="col">Select</th>
+            {% if page.by_customer %}
+              <th scope="col">Customer</th><th scope="col">Carrier profile codes</th>
+            {% else %}
+              <th scope="col">Carrier profile</th><th scope="col">Customer codes</th>
+            {% endif %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr data-assignment-row>
+              <td>
+                {% if row.selectable %}
+                  <input type="checkbox" value="{{ row.pk }}" name="{{ multiple_field.html_name }}"
+                         aria-label="Select {{ row.code }} {{ row.detail }}" data-selection-label="{{ row.code }}"
+                         {% if row.pk|stringformat:'s' in selected_ids %}checked{% endif %}>
+                {% endif %}
+              </td>
+              <th scope="row" data-assignment-name>{{ row.code }} <span class="help">{{ row.detail }}</span></th>
+              <td data-assignment-codes>{{ row.related_codes|join:', '|default:'—' }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="3">No records available.</td></tr>
+          {% endfor %}
+          <tr data-assignment-empty hidden><td colspan="3">No records match your search.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </form>
+</div>
+{% endblock %}

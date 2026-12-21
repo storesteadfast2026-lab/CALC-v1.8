@@ -5,12 +5,14 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import Client as HttpClient, TestCase
+from django.test import Client as HttpClient, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
 from apps.authentication_gateway.models import CalculatorUserProfile
-from apps.clients.models import Client, FreightCalculator
+from apps.authentication_gateway.services import allowed_clients_for
+from apps.clients.calculator_customer_enable import set_calculator_quoting
+from apps.clients.models import Client, Customer, FreightCalculator
 from apps.freight.models import CalculationAttempt
 from apps.freight.services.dtos import FreightResult
 from apps.freight.services.operational_ratecards import ActiveFuelFileMissing
@@ -136,6 +138,34 @@ class FreightUserAccessTests(TestCase):
         self.assertEqual(request_dto.client_code, 'STH')
         self.assertEqual(CalculationAttempt.objects.get().outcome, CalculationAttempt.Outcome.NO_RATES)
 
+    @patch('apps.freight.views.FreightCalculatorService.calculate', return_value=[])
+    def test_quote_toggle_blocks_and_restores_calculation_without_changing_operational_access(self, calculate):
+        user = self._customer()
+        self.client.force_login(user)
+        customer = Customer.objects.create(code='STH', name='STH', linked_client=self.sth, source_row_number=2)
+        product = Product.objects.create(client=self.sth, sku='KEEP', name='Keep product')
+        payload = {'client_code': 'STH', 'suburb': 'Adelaide', 'state': 'SA', 'postcode': '5000', 'lines': []}
+        quote_routes = ('calculate_freight', 'quote_api_v1')
+
+        set_calculator_quoting(customer.pk, False)
+        self.assertEqual(list(allowed_clients_for(user)), [self.sth])
+        self.assertTrue(Product.objects.filter(pk=product.pk, client=self.sth).exists())
+        self.assertEqual(self.client.get(reverse('freight_calculator')).status_code, 403)
+        self.assertEqual(self.client.get(reverse('freight_accounts_api_v1')).json(), {'results': []})
+        for route in quote_routes:
+            response = self.client.post(reverse(route), payload, content_type='application/json')
+            self.assertEqual(response.status_code, 403)
+        calculate.assert_not_called()
+
+        set_calculator_quoting(customer.pk, True)
+        self.assertEqual(self.client.get(reverse('freight_calculator')).status_code, 200)
+        for route in quote_routes:
+            response = self.client.post(reverse(route), payload, content_type='application/json')
+            self.assertEqual(response.status_code, 200)
+        self.assertEqual(calculate.call_count, 2)
+        self.sth.refresh_from_db()
+        self.assertTrue(self.sth.active)
+
     @patch('apps.freight.views.FreightCalculatorService.calculate')
     def test_calculation_error_correlates_log_response_and_recent_admin_history(self, mocked_calculate):
         upload = SimpleNamespace(
@@ -155,6 +185,7 @@ class FreightUserAccessTests(TestCase):
         reference = str(attempt.reference)
         self.assertEqual(response.json()['error_reference'], reference)
         self.assertNotContains(response, 'external_imports', status_code=500)
+        self.assertEqual(attempt.username, customer.get_username())
         self.assertEqual(attempt.outcome, CalculationAttempt.Outcome.ERROR)
         self.assertEqual(attempt.stage, 'calculate_rates')
         self.assertEqual(attempt.error_type, 'ActiveFuelFileMissing')
@@ -173,18 +204,31 @@ class FreightUserAccessTests(TestCase):
         self.assertIn(admin_url, [model['admin_url'] for model in audit_app['models']])
         self.assertNotIn('freight', [app['app_label'] for app in audit_index.context['available_apps']])
         admin_response = self.client.get(admin_url, {'q': 'Perth'})
-        self.assertContains(admin_response, 'Route / destination')
-        self.assertContains(admin_response, reference)
+        self.assertContains(admin_response, 'Route / destination / user')
+        self.assertContains(admin_response, '''
+            <thead><tr>
+                <th scope="col">User</th>
+                <th scope="col">Route / destination</th>
+                <th scope="col">Calculated at</th>
+                <th scope="col">Customer</th>
+                <th scope="col">Outcome</th>
+            </tr></thead>
+        ''', html=True)
+        self.assertContains(admin_response, f'<td>{customer.get_username()}</td>', html=True)
+        self.assertNotContains(admin_response, '<th scope="col">Reference</th>', html=True)
+        self.assertNotContains(admin_response, reference)
         self.assertContains(admin_response, attempt.error_message, html=True)
-        self.assertNotContains(self.client.get(admin_url, {'q': 'Adelaide'}), reference)
+        self.assertNotContains(self.client.get(admin_url, {'q': 'Adelaide'}), attempt.error_message, html=True)
+        user_response = self.client.get(admin_url, {'q': customer.get_username()[:-1].upper()})
+        self.assertContains(user_response, attempt.error_message, html=True)
         activity_url = reverse('admin:freight_calculationattempt_activity')
         self.assertContains(self.client.get(activity_url, {'q': 'Perth'}), reference)
         detail_url = reverse('admin:freight_calculationattempt_change', args=[attempt.pk])
         self.assertContains(self.client.get(detail_url), reference)
         CalculationAttempt.objects.filter(pk=attempt.pk).update(created_at=timezone.now() - timedelta(days=8))
-        self.assertContains(self.client.get(admin_url), reference)
+        self.assertContains(self.client.get(admin_url), attempt.error_message, html=True)
         CalculationAttempt.objects.filter(pk=attempt.pk).update(created_at=timezone.now() - timedelta(days=15))
-        self.assertNotContains(self.client.get(admin_url), reference)
+        self.assertNotContains(self.client.get(admin_url), attempt.error_message, html=True)
         self.assertNotContains(self.client.get(activity_url), reference)
 
     @patch('apps.freight.views.FreightCalculatorService.calculate', return_value=[])
@@ -358,6 +402,50 @@ class FreightUserAccessTests(TestCase):
                 'source_versions': {'operational_workbook': {'external_file_id': 8}},
             },
         )
+
+    @patch('apps.freight.views.FreightCalculatorService.calculate', autospec=True)
+    def test_calculator_screen_returns_shareable_quote_reasons(self, calculate):
+        self.client.force_login(self._customer())
+
+        def with_trace(calculator, request):
+            calculator.audit_trace.extend([
+                {
+                    'carrier': 'KTI', 'service': 'GENERAL', 'outcome': 'Provisional',
+                    'rows': [{'outcome': 'Unresolved', 'name': 'Disaster Levy',
+                              'reason': 'ZONE_TYPE_NOT_IN_ZONES_CSV', 'target_card': 1524}],
+                },
+                {
+                    'carrier': 'TFMX', 'service': 'ROAD', 'outcome': 'No quote',
+                    'reasons': ['NO_RATE'],
+                },
+            ])
+            return [self._quoted_result()]
+
+        calculate.side_effect = with_trace
+        page = self.client.get(reverse('freight_calculator'))
+        self.assertContains(page, 'Copy quote message')
+        payload = {'client_code': 'STH', 'suburb': 'Adelaide', 'state': 'SA', 'postcode': '5000'}
+        response = self.client.post(reverse('calculate_freight'), payload, content_type='application/json')
+        data = response.json()
+        self.assertEqual(data['results'][0]['estimate_ex_gst'], '123.45')
+        self.assertEqual(data['quote_diagnostics'][0]['status'], 'PROVISIONAL')
+        self.assertIn('Disaster Levy', data['quote_diagnostics'][0]['reasons'][0])
+        self.assertEqual(data['quote_diagnostics'][1]['reasons'], ['No base freight rate matched this shipment.'])
+        self.assertEqual(data['quote_reference'], str(CalculationAttempt.objects.get().reference))
+        self.assertNotContains(response, '1524')
+        self.assertNotContains(response, 'ZONE_TYPE_NOT_IN_ZONES_CSV')
+
+        with override_settings(CALCULATOR_QUOTE_DIAGNOSTICS=False):
+            self.assertNotContains(self.client.get(reverse('freight_calculator')), 'id="quote_diagnostics"')
+            disabled = self.client.post(reverse('calculate_freight'), payload, content_type='application/json')
+        self.assertNotIn('quote_diagnostics', disabled.json())
+        integration = self.client.post(reverse('quote_api_v1'), payload, content_type='application/json')
+        self.assertNotIn('quote_diagnostics', integration.json())
+
+        calculate.side_effect = None
+        calculate.return_value = []
+        unavailable = self.client.post(reverse('calculate_freight'), payload, content_type='application/json')
+        self.assertEqual(unavailable.json()['quote_diagnostics'][0]['status'], 'NO_QUOTE')
 
     @patch('apps.freight.views.FreightCalculatorService.calculate')
     def test_customer_api_does_not_receive_internal_cost_details(self, mocked_calculate):

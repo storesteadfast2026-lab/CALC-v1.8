@@ -76,6 +76,23 @@
 {% endif %}
 
 {% if source.import_summary.rows_loaded %}<p>Rows stored: {{ source.import_summary.rows_loaded }}</p>{% endif %}
+{% with validation=source.import_summary.operational_validation %}
+{% if validation.status %}<p>Operational validation: {{ validation.status|capfirst }}</p>{% endif %}
+{% for blocker in validation.blockers %}<p class="errornote">{% if blocker.carrier %}{{ blocker.carrier }}: {% endif %}{{ blocker.detail|default:blocker }}</p>{% endfor %}
+{% for warning in validation.warnings %}<p>{% if warning.carrier %}{{ warning.carrier }}: {% endif %}{{ warning.detail|default:warning }}</p>{% endfor %}
+{% endwith %}
+{% if raw_validation_json %}
+<details>
+    <summary>Raw validation JSON</summary>
+    <pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:24rem;overflow:auto">{{ raw_validation_json }}</pre>
+</details>
+{% endif %}
+{% if raw_import_json %}
+<details>
+    <summary>Raw import JSON</summary>
+    <pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:24rem;overflow:auto">{{ raw_import_json }}</pre>
+</details>
+{% endif %}
 <ul class="object-tools" style="float:none;margin:12px 0">
 {% if can_prepare %}<li><a href="{% url 'admin:imports_externaldatafile_rate_source_prepare' source.pk %}">Review again</a></li>{% endif %}
 {% if can_load %}<li><a href="{% url 'admin:imports_externaldatafile_rate_source_load' source.pk %}">Load version</a></li>{% endif %}

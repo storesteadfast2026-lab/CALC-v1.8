@@ -1,0 +1,6 @@
+{% extends 'admin/carrier_named_change_form.html' %}
+{% load i18n %}
+
+{% block app_breadcrumb %}
+<a href="{% url 'admin:app_list' app_label='locations' %}">{% translate 'Locations' %}</a>
+{% endblock %}

@@ -51,9 +51,8 @@ def normalise_displayed_results(results):
 def serialise_request(request_dto, client):
     from_address = None
     if request_dto.from_address_id:
-        address = FromAddress.objects.filter(
+        address = FromAddress.objects.for_customer(client).filter(
             pk=request_dto.from_address_id,
-            client=client,
         ).first()
         if address:
             from_address = {
@@ -73,6 +72,7 @@ def serialise_request(request_dto, client):
         'state': request_dto.state,
         'postcode': request_dto.postcode,
         'tailgate': 'YES' if request_dto.tailgate else 'NO',
+        'residential_fee': 'YES' if request_dto.residential_fee else 'NO',
         'preselect_sku': 'YES' if request_dto.preselect_sku else 'NO',
         'cubic_margin_percent': str(request_dto.cubic_margin_percent),
         'lines': [

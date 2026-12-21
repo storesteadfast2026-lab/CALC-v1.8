@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from apps.authentication_gateway.models import CalculatorUserProfile
 from apps.audit.models import AuditEvent
-from apps.clients.models import Client, FreightCalculator
+from apps.clients.models import Client, Customer, CustomerCalculatorOptions, FreightCalculator
 from apps.freight.services.dtos import FreightResult
 from apps.products.models import Product
 
@@ -181,6 +181,29 @@ class SavedEstimateTests(TestCase):
         self.assertEqual(event.client, self.sth)
         self.assertEqual(event.metadata['reference'], estimate.reference)
 
+    def test_admin_reference_opens_read_only_detail_without_bulk_delete(self):
+        estimate = SavedEstimate.objects.get(reference=self._save().json()['reference'])
+        self.client.force_login(self.User.objects.create_superuser('estimates-admin'))
+        list_url = reverse('admin:saved_estimates_savedestimate_changelist')
+        detail_url = reverse('admin:saved_estimates_savedestimate_change', args=[estimate.pk])
+
+        response = self.client.get(list_url, {'q': estimate.reference})
+        self.assertContains(
+            response,
+            f'<a href="{detail_url}?_changelist_filters=q%3D{estimate.reference}">{estimate.reference}</a>',
+            html=True,
+        )
+        self.assertNotContains(response, 'delete_selected')
+        detail = self.client.get(detail_url)
+        self.assertContains(detail, estimate.reference)
+        self.assertContains(detail, '<td>SKU-1</td>', html=True)
+        self.assertContains(detail, '<td>$123.45</td>', html=True)
+        self.assertNotContains(detail, 'name="_save"')
+        self.assertNotContains(detail, 'class="deletelink"')
+        self.assertEqual(self.client.post(detail_url, {'reference': 'CHANGED', '_save': '1'}).status_code, 403)
+        self.client.post(list_url, {'action': 'delete_selected', '_selected_action': estimate.pk, 'post': 'yes'})
+        self.assertTrue(SavedEstimate.objects.filter(pk=estimate.pk, reference=estimate.reference).exists())
+
     def test_save_api_returns_weekly_validity(self):
         response = self._save()
         estimate = SavedEstimate.objects.get()
@@ -239,6 +262,14 @@ class SavedEstimateTests(TestCase):
 
         self.assertNotContains(response, reference)
         self.assertEqual(response.context['estimates'].count(), 0)
+
+        customer = Customer.objects.create(
+            code='STH', name=self.sth.name, source_row_number=2, linked_client=self.sth,
+        )
+        CustomerCalculatorOptions.objects.create(
+            customer=customer, use_general_defaults=False, visible_history_days=3,
+        )
+        self.assertContains(self.client.get(reverse('saved_estimates:list')), reference)
 
     def test_expired_estimate_warns_without_recalculation(self):
         reference = self._save().json()['reference']

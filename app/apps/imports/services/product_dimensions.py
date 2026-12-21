@@ -2,12 +2,12 @@
 
 from decimal import Decimal, InvalidOperation
 
+from apps.carriers.models import CarrierGeneralSettings, DEFAULT_CUBIC_DIMENSION_CONFIRMATION_FACTOR
 from apps.imports.services.xlsx_reader import normalize_header
 
 
 ZERO = Decimal('0')
 MM_PER_METRE = Decimal('1000')
-DEFAULT_CUBIC_DIMENSION_CONFIRMATION_FACTOR = Decimal('10')
 FALLBACK_KEYS = {
     'OUTER': ('outer_l', 'outer_w', 'outer_h'),
     'INNER': ('inner_l', 'inner_w', 'inner_h'),
@@ -42,9 +42,12 @@ def cubic_dimension_difference_factor(length_m, width_m, height_m, cubic_m3):
     return max(values[3] / geometric_m3, geometric_m3 / values[3])
 
 
-def cubic_dimension_confirmation_factor(client):
-    """Return the client's configured factor, with a safe legacy default."""
-    factor = _decimal(getattr(client, 'cubic_dimension_confirmation_factor', None))
+def cubic_dimension_confirmation_factor():
+    """Return the shared confirmation factor for all customers and carriers."""
+    factor = CarrierGeneralSettings.objects.filter(pk=1).values_list(
+        'cubic_dimension_confirmation_factor', flat=True,
+    ).first()
+    factor = _decimal(factor)
     return factor if factor > Decimal('1') else DEFAULT_CUBIC_DIMENSION_CONFIRMATION_FACTOR
 
 
@@ -64,7 +67,16 @@ def has_large_cubic_dimension_difference(
     return factor is not None and factor >= threshold
 
 
-def resolve_product_dimensions(source, client):
+def effective_dimension_fallback_source(client):
+    configured = str(getattr(client, 'dimension_fallback_source', 'NONE') or 'NONE').upper()
+    if configured != 'DEFAULT':
+        return configured
+    return CarrierGeneralSettings.objects.filter(pk=1).values_list(
+        'dimension_fallback_source', flat=True,
+    ).first() or 'NONE'
+
+
+def resolve_product_dimensions(source, client=None, *, fallback_source=None):
     """Return effective metres, source label and whether fallback was used.
 
     A partial primary triplet is never replaced silently. Fallback is used only
@@ -79,7 +91,7 @@ def resolve_product_dimensions(source, client):
     if any(value > ZERO for value in primary_mm):
         return (*_metres(primary_mm), 'PRIMARY_PARTIAL', False)
 
-    configured = str(getattr(client, 'dimension_fallback_source', 'NONE') or 'NONE').upper()
+    configured = fallback_source or effective_dimension_fallback_source(client)
     keys = FALLBACK_KEYS.get(configured)
     if not keys:
         return (*_metres(primary_mm), 'PRIMARY_MISSING', False)

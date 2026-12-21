@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Asignación por dirección · Tres propuestas</title>
+<style>
+:root{font-family:system-ui,sans-serif;color:#20302d;background:#eef2ec;--green:#123e34;--line:#d8e1d9;--soft:#e6f0e7}*{box-sizing:border-box}body{margin:0}header{background:var(--green);color:white;padding:30px max(5vw,20px) 25px}header p{margin:8px 0 0;color:#d5e7dc}h1{font-size:clamp(25px,4vw,38px);letter-spacing:-.04em;margin:0}h2,h3,p{margin-top:0}main{max-width:1350px;margin:auto;padding:22px clamp(14px,4vw,56px)}nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}button,select{font:inherit}button{border:1px solid #c4d5c8;border-radius:8px;padding:9px 13px;color:var(--green);background:white;cursor:pointer}button:hover{border-color:var(--green)}button[aria-pressed=true],button.primary{background:var(--green);border-color:var(--green);color:white}button:disabled{opacity:.5;cursor:default}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #3278a0;outline-offset:2px}.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,0.3fr);gap:16px}.panel{padding:22px;border:1px solid var(--line);border-radius:15px;background:white}.muted{color:#50635c;font-size:.9rem}.sites{display:grid;gap:8px;grid-template-columns:repeat(3,minmax(0,1fr));margin:16px 0}.site{text-align:left;min-height:72px}.site small{display:block;margin-top:5px}.section{padding-top:16px;border-top:1px solid var(--line);margin-top:16px}.row{display:flex;gap:9px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #edf1ed}.row>span{flex:1}.pill{border-radius:20px;padding:4px 8px;background:var(--soft);color:var(--green);font-size:.78rem;white-space:nowrap}label{display:block;font-size:.9rem;margin-bottom:6px}label.check{margin:0;display:flex;align-items:center;gap:8px}select{width:100%;background:white;border:1px solid #c4d5c8;padding:9px;border-radius:8px;color:inherit}.preview{align-self:start}.preview h2{font-size:1.1rem}.origin{background:var(--soft);padding:14px;border-radius:10px;margin-top:15px}.origin strong{display:block;margin-bottom:6px}.notice{margin-top:16px;color:var(--green);font-weight:600;min-height:1.3em}.table{overflow:auto}table{width:100%;border-collapse:collapse;min-width:540px}td,th{text-align:left;padding:9px;border-bottom:1px solid var(--line)}thead th:not(:first-child){background:var(--soft)}td select{min-width:110px}.actions{display:flex;gap:7px;flex-wrap:wrap}.movebar{display:grid;gap:14px;grid-template-columns:1fr auto;align-items:end}.foot{margin-top:20px}.stack{display:grid;gap:2px}@media(max-width:850px){.layout{grid-template-columns:1fr}}@media(max-width:500px){.sites{grid-template-columns:1fr}.site{min-height:0}.row{flex-wrap:wrap}.movebar{grid-template-columns:1fr}.panel{padding:15px}}
+</style></head><body>
+<header><h1>Direcciones de despacho</h1><p>Elige una dirección y decide qué clientes despachan desde ahí.</p></header>
+<main><nav aria-label="Propuestas" id="tabs"></nav><div class="layout"><section class="panel" id="work"></section><aside class="panel preview" id="preview"></aside></div><p class="muted foot">Datos de ejemplo. Cada propuesta guarda sus cambios por separado mientras la página esté abierta.</p></main>
+<script>
+const sites={wood:'Woodville North',syd:'Sídney',bris:'Brisbane'};
+const customers={BAB:'Base Bikes',ARL:'Arlec',STH:'Nexion Oceania',DEMO:'Cliente de ejemplo'};
+const names=['Ficha por dirección','Traslado por lote','Matriz de direcciones'];
+const initial={BAB:{wood:'default'},ARL:{wood:'default',syd:'alt'},STH:{syd:'default'},DEMO:{wood:'default',bris:'alt'}};
+const copy=()=>JSON.parse(JSON.stringify(initial));
+const variants=names.map(()=>({data:copy(),site:'wood',target:'syd',filter:'all',selected:new Set(),message:''}));
+let tab=0, client='BAB', quoteSite='';
+const byId=id=>document.getElementById(id);
+const view=()=>variants[tab];
+const ids=Object.keys(sites), clients=Object.keys(customers);
+const who=c=>c+' · '+customers[c];
+const status={default:'Predeterminada',alt:'Alternativa',none:'Sin asignar'};
+const assigned=(s,v=view())=>clients.filter(c=>v.data[c][s]);
+const locateDefault=roles=>ids.find(s=>roles[s]==='default');
+const button=(label,action,attrs='')=>'<button type="button" '+attrs+' data-action="'+action+'">'+label+'</button>';
+const option=(value,label,selected)=>'<option value="'+value+'"'+(value===selected?' selected':'')+'>'+label+'</option>';
+function setRole(roles,s,role){
+  if(role==='default'){
+    const old=locateDefault(roles);
+    if(old) roles[old]='alt';
+    roles[s]='default';
+  }else if(role==='alt'){
+    if(roles[s]==='default'){
+      const other=ids.find(id=>id!==s&&roles[id]);
+      if(!other) return false;
+      roles[other]='default';
+    }
+    roles[s]=locateDefault(roles)?'alt':'default';
+  }else if(roles[s]){
+    const other=ids.find(id=>id!==s&&roles[id]);
+    if(roles[s]==='default'&&other) roles[other]='default';
+    delete roles[s];
+  }
+  return true;
+}
+function moveCustomer(roles,source,target){
+  if(source===target||!roles[source])return;
+  if(roles[source]==='default')setRole(roles,target,'default');
+  else if(!roles[target])setRole(roles,target,'alt');
+  delete roles[source];
+}
+function siteCards(focus){
+  return '<div class="sites" aria-label="Direcciones de despacho">'+ids.map(s=>button(sites[s]+'<small>'+assigned(s).length+' clientes</small>','site:'+s,'class="site" aria-pressed="'+(focus===s)+'"')).join('')+'</div>';
+}
+function directory(v){
+  const list=assigned(v.site);
+  return '<h2>Clientes por dirección</h2><p class="muted">Abre una dirección para ver quién la usa y asignarla a más clientes.</p>'+siteCards(v.site)+
+    '<div class="section"><h3>Asignados a '+sites[v.site]+'</h3>'+(list.length?list.map(c=>'<div class="row"><span>'+who(c)+'</span><strong class="pill">'+status[v.data[c][v.site]]+'</strong><div class="actions">'+(v.data[c][v.site]==='alt'?button('Hacer predeterminada','default:'+c):'')+button('Quitar','remove:'+c,'aria-label="Quitar a '+customers[c]+'"')+'</div></div>').join(''):'<p class="muted">Todavía no hay clientes asignados.</p>')+'</div>'+
+    '<div class="section"><h3>Clientes disponibles</h3>'+clients.filter(c=>!list.includes(c)).map(c=>'<div class="row"><span>'+who(c)+'</span>'+button('Asignar','add:'+c,'aria-label="Asignar a '+customers[c]+'"')+'</div>').join('')+(clients.length===list.length?'<p class="muted">Todos los clientes tienen esta dirección.</p>':'')+'</div>';
+}
+function transfer(v){
+  const list=assigned(v.site);
+  return '<h2>Trasladar clientes entre direcciones</h2><p class="muted">Elige la dirección de origen, marca los clientes y selecciona su nueva dirección.</p>'+siteCards(v.site)+
+    '<div class="section"><h3>Clientes en '+sites[v.site]+'</h3>'+(list.length?'<div class="row">'+button('Seleccionar todos','all')+button('Limpiar selección','clear')+'</div>'+list.map(c=>'<div class="row"><label class="check"><input type="checkbox" data-check="'+c+'"'+(v.selected.has(c)?' checked':'')+'>'+who(c)+'</label><span><strong class="pill">'+status[v.data[c][v.site]]+'</strong></span></div>').join(''):'<p class="muted">Todavía no hay clientes asignados.</p>')+'</div>'+
+    '<div class="section movebar"><div><label for="target">Nueva dirección</label><select id="target">'+ids.filter(s=>s!==v.site).map(s=>option(s,sites[s],v.target)).join('')+'</select></div>'+button('Trasladar '+v.selected.size,'move','class="primary" '+(v.selected.size?'':'disabled'))+'</div><p class="muted" style="margin-top:12px">Si la dirección anterior era la predeterminada, la nueva ocupa su lugar.</p>';
+}
+function matrix(v){
+  const list=v.filter==='all'?clients:assigned(v.filter);
+  return '<h2>Asignaciones por dirección</h2><p class="muted">Filtra por dirección o compara todas. Cada celda controla cómo usa el cliente esa dirección.</p>'+siteCards(v.filter)+button('Ver todos los clientes','showall','aria-pressed="'+(v.filter==='all')+'"')+
+    '<div class="section table"><table><thead><tr><th scope="col">Cliente</th>'+ids.map(s=>'<th scope="col">'+sites[s]+'</th>').join('')+'</tr></thead><tbody>'+list.map(c=>'<tr><th scope="row">'+who(c)+'</th>'+ids.map(s=>'<td><select aria-label="'+c+' en '+sites[s]+'" data-role="'+c+':'+s+'">'+Object.keys(status).map(r=>option(r,status[r],v.data[c][s]||'none')).join('')+'</select></td>').join('')+'</tr>').join('')+(list.length?'':'<tr><td colspan="4">Todavía no hay clientes asignados a esta dirección.</td></tr>')+'</tbody></table></div>';
+}
+function refreshPreview(){
+  const roles=view().data[client], first=locateDefault(roles);
+  const available=ids.filter(id=>roles[id]);
+  if(!roles[quoteSite])quoteSite='';
+  byId('preview').innerHTML='<h2>Vista previa · Calculadora</h2><label for="client">Cliente</label><select id="client">'+clients.map(c=>option(c,who(c),client)).join('')+'</select>'+
+    '<div class="origin"><strong>Origen de despacho</strong>'+(first?(available.length===1?sites[first]:'<select id="quote" aria-label="Origen para esta cotización">'+[first,...available.filter(id=>id!==first)].map(s=>option(s,sites[s]+(s===first?' · Predeterminada':''),quoteSite||first)).join('')+'</select>'):'Sin dirección asignada')+'</div>';
+}
+function render(focus){
+  const v=view();
+  byId('tabs').innerHTML=names.map((name,i)=>button(name,'tab:'+i,'aria-pressed="'+(tab===i)+'"')).join('');
+  byId('work').innerHTML=[directory,transfer,matrix][tab](v)+'<div class="notice" role="status">'+v.message+'</div>';
+  refreshPreview();
+  const selector=focus&&[...document.querySelectorAll('button[data-action],select[data-role],input[data-check]')].find(element=>Object.values(element.dataset).includes(focus));
+  if(selector)selector.focus();
+}
+document.addEventListener('click',event=>{
+  const control=event.target.closest('[data-action]');
+  if(!control)return;
+  const [action,value]=control.dataset.action.split(':'),v=view();
+  v.message='';
+  if(action==='tab'){tab=Number(value);quoteSite='';}
+  if(action==='site'){
+    if(tab===2)v.filter=value;
+    else if(v.site!==value){
+      v.site=value;
+      v.selected.clear();
+      if(v.target===value)v.target=ids.find(id=>id!==value);
+    }
+  }
+  if(action==='showall')v.filter='all';
+  if(action==='add'||action==='remove'||action==='default'){
+    setRole(v.data[value],v.site,{add:'alt',remove:'none',default:'default'}[action]);
+    client=value;quoteSite='';
+    v.message=who(value)+' · '+(v.data[value][v.site]?status[v.data[value][v.site]]:'Dirección quitada');
+  }
+  if(action==='all')v.selected=new Set(assigned(v.site));
+  if(action==='clear')v.selected.clear();
+  if(action==='move'&&v.target!==v.site&&v.selected.size){
+    if(v.selected.size===1)client=[...v.selected][0];
+    v.selected.forEach(c=>moveCustomer(v.data[c],v.site,v.target));
+    v.message=v.selected.size+(v.selected.size===1?' cliente trasladado a ':' clientes trasladados a ')+sites[v.target]+'.';
+    v.selected.clear();quoteSite='';
+  }
+  render(control.dataset.action);
+});
+document.addEventListener('change',event=>{
+  const e=event.target,v=view();
+  if(e.id==='client'){client=e.value;quoteSite='';refreshPreview();byId('client').focus();}
+  if(e.id==='quote')quoteSite=e.value;
+  if(e.id==='target')v.target=e.value;
+  if(e.dataset.check){
+    if(e.checked)v.selected.add(e.dataset.check);else v.selected.delete(e.dataset.check);
+    v.message='';render(e.dataset.check);
+  }
+  if(e.dataset.role){
+    const [c,s]=e.dataset.role.split(':');
+    v.message=setRole(v.data[c],s,e.value)?who(c)+' · '+status[v.data[c][s]||'none']:'Asigna otra dirección como predeterminada primero.';
+    client=c;quoteSite='';render(e.dataset.role);
+  }
+});
+render();
+</script></body></html>

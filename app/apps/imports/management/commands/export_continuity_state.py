@@ -18,6 +18,7 @@ from apps.imports.models import (
     ExternalDataCorrectionMemory, ExternalDataFile, ProductCorrectionRound,
     ProductMaster, ProductReconciliationDecision,
 )
+from apps.imports.services.product_dimensions import cubic_dimension_confirmation_factor
 from apps.imports.services.product_master import (
     new_product_warnings, reconciliation_rows_for_customer,
 )
@@ -96,11 +97,12 @@ class Command(BaseCommand):
                         include_decisions=False,
                     )
                     invalid_skus = {row['product_code_normalized'] for row in invalid}
+                    confirmation_factor = cubic_dimension_confirmation_factor()
                     eligible = {
                         row['sku'] for row in rows
                         if row['status'] == 'SOURCE_ONLY'
                         and row['sku'] not in invalid_skus
-                        and not new_product_warnings(row, client)
+                        and not new_product_warnings(row, client, confirmation_factor=confirmation_factor)
                     }
                     item.update({
                         'product_master_rows': summary['source_rows'],

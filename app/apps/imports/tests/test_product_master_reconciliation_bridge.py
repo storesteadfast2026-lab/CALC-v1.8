@@ -2,16 +2,20 @@
 
 import csv
 from hashlib import sha256
-from io import StringIO
+from io import BytesIO, StringIO
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
+
+import xlrd
+import xlwt
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import Group
 from django.db import IntegrityError, connection
 from django.core.files.base import ContentFile
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -20,8 +24,8 @@ from apps.authentication_gateway.models import CalculatorUserProfile
 from apps.authentication_gateway.services import ADMINISTRATORS_GROUP
 from apps.clients.models import Client, Customer
 from apps.imports.models import (
-    ExternalDataCorrectionMemory, ExternalDataFile, ProductCorrectionRound,
-    ProductMaster, ProductReconciliationDecision, ProductSourceRow,
+    ExternalDataCorrectionMemory, ExternalDataFile, FtpImportSchedule, ProductCorrectionRound,
+    ProductMaster, ProductMasterCorrection, ProductReconciliationDecision, ProductSourceRow,
 )
 from apps.products.models import Product
 from apps.imports.services.product_reconciliation_apply import rollback_latest_product_apply
@@ -72,6 +76,134 @@ class ProductMasterReadOnlyBridgeTests(TestCase):
 
     def compare(self, client):
         return reverse('admin:imports_productmaster_compare', args=[self.master.pk, client.pk])
+
+    def test_correction_validates_only_blocked_rows_for_the_selected_customer(self):
+        self.client.force_login(self.superuser)
+        correction = reverse('admin:imports_productmaster_correction', args=[self.master.pk, self.pon.pk])
+        headers = [
+            'CUSTOMER', 'code', 'name', 'description', 'category', 'length', 'width',
+            'height', 'cubic', 'quantity', 'weight', 'pallet', 'comment', 'status',
+        ]
+
+        def workbook(*rows):
+            book = xlwt.Workbook()
+            sheet = book.add_sheet('products')
+            for row_number, row in enumerate((headers, *rows)):
+                for column, value in enumerate(row):
+                    sheet.write(row_number, column, value)
+            output = BytesIO()
+            book.save(output)
+            return output.getvalue()
+
+        imported = ['PON', 'A1', 'Existing PON', '', 'TEST', 500, 400, 200, .04, 1, 5, 0, '', 'L']
+        blocked = ['PON', 'B1', 'Blocked PON', '', 'TEST', 0, 0, 0, .04, 1, 5, 0, '', 'L']
+        second = ['PON', 'B2', *blocked[2:]]
+        other = ['STH', *blocked[1:]]
+        master_data = workbook(imported, blocked, second, other)
+        self.master.original_file.save('products.xls', ContentFile(master_data), save=False)
+        self.master.sha256 = sha256(master_data).hexdigest()
+        self.master.file_size_bytes = len(master_data)
+        self.master.save()
+
+        download = self.client.get(correction)
+        self.assertEqual(download.status_code, 200)
+        self.assertEqual(download['Content-Disposition'], 'attachment; filename="products.xls"')
+        with xlrd.open_workbook(file_contents=download.content) as downloaded:
+            sheet = downloaded.sheet_by_name('products')
+            self.assertEqual(sheet.row_values(0), headers)
+            self.assertEqual(sheet.nrows, 3)
+            self.assertEqual(sheet.row_values(1), blocked)
+
+        corrected = [*blocked]
+        corrected[2] = 'Corrected PON'
+        corrected[5:8] = [500, 400, 200]
+        corrected_second = ['PON', 'B2', *corrected[2:]]
+        for extra in (imported, other):
+            response = self.client.post(correction, {
+                'original_file': SimpleUploadedFile('products.xls', workbook(corrected, corrected_second, extra)),
+            }, follow=True)
+            self.assertContains(response, 'only the currently blocked SKUs')
+            self.assertFalse(ProductMasterCorrection.objects.exists())
+
+        response = self.client.post(correction, {
+            'original_file': SimpleUploadedFile('products.xls', workbook(corrected, corrected_second)),
+        }, follow=True)
+        self.assertRedirects(response, self.compare(self.pon), fetch_redirect_response=False)
+        self.assertContains(response, '2 corrected rows. 0 products remain blocked.')
+        self.assertContains(response, 'Corrected PON')
+        self.assertContains(self.client.get(self.compare(self.sth)), 'Blocked PON')
+        self.assertEqual(ProductMasterCorrection.objects.get().customer, self.pon_customer)
+        self.assertEqual(ProductMaster.objects.count(), 1)
+        self.assertEqual(Product.objects.get(client=self.pon, sku='A1').name, 'Old PON')
+        self.assertEqual(Product.objects.count(), 2)
+
+        schedule, _ = FtpImportSchedule.objects.get_or_create()
+        centre_url = reverse('admin:imports_ftpimportschedule_change', args=[schedule.pk])
+
+        def assert_status(status):
+            response = self.client.get(centre_url)
+            self.assertContains(response, status)
+            self.assertEqual(response.context['recent_imports'], [{
+                'uploaded_at': response.context['recent_imports'][0]['uploaded_at'],
+                'customer': 'PON', 'filename': 'products.xls', 'source': 'Product correction',
+                'rows_validated': 2, 'status': status, 'review_url': self.compare(self.pon),
+            }])
+
+        def apply(sku):
+            selected = self.client.post(self.compare(self.pon), {'action': 'review', 'skus': [sku]})
+            preview = self.client.get(selected['Location'])
+            self.client.post(self.compare(self.pon), {
+                'action': 'import', 'token': preview.context['preview_token'], 'confirmed': '1',
+            })
+            self.assertTrue(Product.objects.filter(client=self.pon, sku=sku).exists())
+
+        assert_status('Validated · Pending application')
+        apply('B1')
+        assert_status('Partially applied (1 of 2)')
+        apply('B2')
+        assert_status('Applied')
+        staging = ExternalDataFile.objects.latest('pk')
+        rollback_latest_product_apply(staging.pk, actor=self.superuser)
+        assert_status('Partially applied (1 of 2)')
+
+    def test_customer_admin_opens_latest_validated_master_for_linked_account(self):
+        self.client.force_login(self.superuser)
+        master_fields = {
+            'original_file': self.master.original_file.name,
+            'original_filename': self.master.original_filename,
+            'sha256': self.master.sha256,
+            'file_size_bytes': self.master.file_size_bytes,
+        }
+        latest = ProductMaster.objects.create(status='VALIDATED', **master_fields)
+        ProductMaster.objects.create(status='UPLOADED', **master_fields)
+
+        detail = reverse('admin:clients_customer_change', args=[self.pon_customer.pk])
+        changelist = reverse('admin:clients_customer_changelist')
+        target = reverse('admin:imports_productmaster_compare', args=[latest.pk, self.pon.pk])
+        link = f'<a href="{target}">Review Product Master</a>'
+        self.assertContains(self.client.get(detail), link, html=True)
+        customer_list = self.client.get(changelist, {'q': 'PON'})
+        self.assertContains(customer_list, '>View Products</a>')
+        self.assertContains(customer_list, f'<a href="{target}">Review Products</a>', html=True)
+        with patch('apps.imports.services.product_master.read_product_file', side_effect=self.workbook):
+            comparison = self.client.get(target)
+        self.assertEqual(comparison.context['summary']['source_rows'], 1)
+        self.assertContains(comparison, 'New PON')
+        self.assertNotContains(comparison, 'New STH')
+
+        unlinked = reverse('admin:clients_customer_change', args=[Customer.objects.get(code='ABC').pk])
+        self.assertNotContains(self.client.get(unlinked), 'Review Product Master')
+        self.assertNotContains(self.client.get(changelist, {'q': 'ABC'}), 'Review Products')
+        self.pon.quoting_enabled = False
+        self.pon.save(update_fields=['quoting_enabled'])
+        customer_list = self.client.get(changelist, {'q': 'PON'})
+        self.assertContains(customer_list, '>PON</a>')
+        self.assertNotContains(customer_list, 'Review Products')
+        self.pon.quoting_enabled = True
+        self.pon.save(update_fields=['quoting_enabled'])
+        ProductMaster.objects.filter(status='VALIDATED').update(status='VALIDATION_FAILED')
+        self.assertNotContains(self.client.get(detail), 'Review Product Master')
+        self.assertNotContains(self.client.get(changelist, {'q': 'PON'}), 'Review Products')
 
     def test_superuser_sees_correct_client_and_late_rows_without_writes(self):
         self.client.force_login(self.superuser)
@@ -400,6 +532,12 @@ class ProductMasterReadOnlyBridgeTests(TestCase):
             self.assertEqual(updated.context['eligible_count'], 0)
             self.assertEqual(updated.context['progress'],
                              {'initial': 123, 'imported': 123, 'remaining': 0})
+            Product.objects.filter(client=self.sth).update(active=False)
+            inactive = self.client.get(url)
+            self.assertEqual(inactive.context['summary']['operational_products'], 0)
+            self.assertEqual(inactive.context['summary']['source_only'], 0)
+            self.assertEqual(inactive.context['progress'], updated.context['progress'])
+            Product.objects.filter(client=self.sth).update(active=True)
             self.client.post(url, {'action': 'import', 'token': token, 'confirmed': '1'})
             self.assertEqual(Product.objects.filter(client=self.sth).count(), 124)
             self.assertEqual(ExternalDataFile.objects.count(), 1)

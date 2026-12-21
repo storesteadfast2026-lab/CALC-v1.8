@@ -68,3 +68,83 @@ class DjangoAdminAccessMiddlewareTests(TestCase):
         )
         self.assertTrue(user.has_perm('imports.change_ftpimportschedule'))
         self.assertFalse(user.has_perm('auth.change_user'))
+        for app_label, model_name in (('freight', 'calculationattempt'), ('saved_estimates', 'savedestimate')):
+            with self.subTest(model=model_name):
+                self.assertTrue(user.has_perm(f'{app_label}.view_{model_name}'))
+                for action in ('add', 'change', 'delete'):
+                    self.assertFalse(user.has_perm(f'{app_label}.{action}_{model_name}'))
+                self.assertEqual(self.client.get(reverse(f'admin:{app_label}_{model_name}_changelist')).status_code, 200)
+
+
+class AdminSidebarSettingsTests(TestCase):
+    def setUp(self):
+        self.client.force_login(get_user_model().objects.create_superuser(username='super'))
+
+    def test_index_uses_the_same_menu_groups_as_the_sidebar(self):
+        response = self.client.get(reverse('admin:index'))
+        self.assertTemplateUsed(response, 'admin/calculator_index.html')
+        self.assertContains(response, 'Recent actions')
+        main_menu, settings = response.content.decode().split('id="admin-index-settings"', 1)
+        self.assertIn(reverse('admin:rates_freightzone_changelist'), main_menu)
+        for app in ('rates', 'auth', 'authentication_gateway'):
+            self.assertNotContains(response, f'<div class="app-{app} ')
+        self.assertIn('<div class="app-audit module', main_menu)
+        self.assertNotContains(response, f'href="{reverse("admin:audit_useractivity_changelist")}"')
+        for route in (
+            'admin:freight_calculationattempt_changelist',
+            'admin:audit_auditevent_changelist',
+        ):
+            href = f'href="{reverse(route)}"'
+            self.assertIn(href, main_menu)
+            self.assertNotIn(href, settings)
+        self.assertIn(f'href="{reverse("admin:auth_user_changelist")}"', settings)
+        self.assertIn(f'href="{reverse("admin:auth_user_add")}" class="addlink"', settings)
+
+    def test_sidebar_omits_rates_and_ends_with_settings_links(self):
+        response = self.client.get(reverse('admin:rates_freightzone_changelist'))
+        self.assertContains(response, '<div class="module" id="admin-sidebar-settings">')
+        sidebar = response.content.decode().split('id="nav-sidebar"', 1)[1].split('</nav>', 1)[0]
+        main_menu, settings = sidebar.split('<div class="module" id="admin-sidebar-settings">', 1)
+        self.assertIn(reverse('admin:rates_freightzone_changelist'), main_menu)
+        self.assertNotIn('<div class="app-rates ', main_menu)
+        self.assertNotIn('class="app-', settings)
+        self.assertEqual(settings.count('<caption>'), 1)
+        self.assertIn('<caption>Settings</caption>', settings)
+        self.assertIn('>Users &amp; Groups</a>', settings)
+        self.assertNotIn(f'href="{reverse("admin:auth_group_changelist")}"', sidebar)
+        positions = []
+        for url in (
+            reverse('admin:auth_user_changelist'),
+            reverse('admin:login_security'),
+            reverse('admin:authentication_gateway_interfacesettings_change', args=(1,)),
+        ):
+            href = f'href="{url}"'
+            self.assertIn(href, settings)
+            self.assertNotIn(href, main_menu)
+            positions.append(settings.index(href))
+        self.assertEqual(positions, sorted(positions))
+        audit = main_menu.split('<div class="app-audit module', 1)[1].split('</div>', 1)[0]
+        self.assertNotIn(f'href="{reverse("admin:audit_useractivity_changelist")}"', sidebar)
+        for route in (
+            'admin:freight_calculationattempt_changelist',
+            'admin:audit_auditevent_changelist',
+        ):
+            href = f'href="{reverse(route)}"'
+            self.assertIn(href, audit)
+            self.assertNotIn(href, settings)
+
+    def test_rates_index_and_standalone_carrier_charge_urls_are_unavailable(self):
+        rates_url = reverse('admin:app_list', kwargs={'app_label': 'rates'})
+        self.assertEqual(self.client.get(rates_url).status_code, 404)
+        for model in ('carrieroverlengthbreak', 'carriertailgatecharge'):
+            for suffix in ('', 'add/', '1/change/', '1/delete/', '1/history/'):
+                path = f'{rates_url}{model}/{suffix}'
+                with self.subTest(path=path):
+                    self.assertEqual(self.client.get(path).status_code, 404)
+
+    def test_settings_and_audit_highlight_current_page(self):
+        for url in ('admin:auth_user_changelist', 'admin:freight_calculationattempt_changelist'):
+            with self.subTest(url=url):
+                path = reverse(url)
+                response = self.client.get(path)
+                self.assertContains(response, f'href="{path}" aria-current="page"')

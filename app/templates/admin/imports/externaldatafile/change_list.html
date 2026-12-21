@@ -65,6 +65,9 @@
 {% endblock %}
 
 {% block object-tools-items %}
+{% if manual_customer_history_url %}
+<li><a href="{{ manual_customer_history_url }}">Customer import records</a></li>
+{% endif %}
 {% if has_add_permission %}<li><a class="addlink" href="{% url 'admin:imports_externaldatafile_upload_ratecards' %}">UPLOAD STH RATE CARDS</a></li>{% endif %}
 {% if has_add_permission %}<li><a class="addlink" href="{% url 'admin:imports_externaldatafile_upload_zones' %}">UPLOAD STH ZONES</a></li>{% endif %}
 <li>

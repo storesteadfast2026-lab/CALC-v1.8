@@ -1,0 +1,48 @@
+{% extends 'admin/change_form.html' %}
+{% load estimate_labels %}
+
+{% block after_field_sets %}
+  <section class="module" aria-labelledby="freight-items-heading">
+    <h2 id="freight-items-heading">Freight items</h2>
+    <div class="results">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">SKU</th><th scope="col">Qty</th><th scope="col">Type</th>
+            <th scope="col">Length (m)</th><th scope="col">Width (m)</th><th scope="col">Height (m)</th>
+            <th scope="col">Weight (kg)</th><th scope="col">Cubic (m³)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for line in original.input_snapshot.lines %}
+            <tr>
+              <td>{{ line.sku }}</td><td>{{ line.quantity }}</td><td>{{ line.freight_type }}</td>
+              <td>{{ line.length_m }}</td><td>{{ line.width_m }}</td><td>{{ line.height_m }}</td>
+              <td>{{ line.weight_kg }}</td><td>{{ line.cubic_m3 }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="8">No freight items saved.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="module" aria-labelledby="freight-options-heading">
+    <h2 id="freight-options-heading">Saved freight options</h2>
+    <div class="results">
+      <table>
+        <thead>
+          <tr><th scope="col">Carrier</th><th scope="col">Service</th><th scope="col">Estimate ex GST</th></tr>
+        </thead>
+        <tbody>
+          {% for result in original.result_snapshot|named_results %}
+            <tr><td>{{ result.carrier_name }}</td><td>{{ result.service }}</td><td>${{ result.estimate_ex_gst }}</td></tr>
+          {% empty %}
+            <tr><td colspan="3">No freight options saved.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {{ block.super }}
+{% endblock %}

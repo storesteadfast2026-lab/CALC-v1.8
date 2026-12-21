@@ -1,0 +1,13 @@
+Port 2222
+HostKey /var/lib/sftp-host/ssh_host_ed25519_key
+AllowUsers freight
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+AuthenticationMethods publickey
+AuthorizedKeysFile /etc/sftp-authorized-keys/%u
+DisableForwarding yes
+PermitTTY no
+ChrootDirectory /srv/sftp
+Subsystem sftp internal-sftp
+ForceCommand internal-sftp -d /uploads

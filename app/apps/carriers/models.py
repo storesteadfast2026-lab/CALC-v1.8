@@ -1,6 +1,39 @@
 from decimal import Decimal
+from django.core.validators import MinValueValidator
 from django.db import models
 from apps.clients.models import Client
+
+
+DEFAULT_CUBIC_DIMENSION_CONFIRMATION_FACTOR = Decimal('10')
+
+
+class CarrierGeneralSettings(models.Model):
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    cubic_dimension_confirmation_factor = models.DecimalField(
+        max_digits=8,
+        decimal_places=3,
+        default=DEFAULT_CUBIC_DIMENSION_CONFIRMATION_FACTOR,
+        validators=[MinValueValidator(Decimal('1.001'))],
+        help_text=(
+            'Shared by all customers and carriers. Require confirmation when the recorded '
+            'product volume differs from length × width × height by this factor or more.'
+        ),
+    )
+
+    dimension_fallback_source = models.CharField(
+        max_length=10,
+        choices=Client.DIMENSION_FALLBACK_CHOICES,
+        default='NONE',
+        help_text='Used when the customer selects Use general default.',
+    )
+
+    class Meta:
+        verbose_name = 'General settings'
+        verbose_name_plural = 'General settings'
+        constraints = [models.CheckConstraint(condition=models.Q(id=1), name='one_carrier_general_settings')]
+
+    def __str__(self):
+        return 'General settings'
 
 
 class Carrier(models.Model):
@@ -8,6 +41,13 @@ class Carrier(models.Model):
     code = models.CharField(max_length=40, unique=True)
     name = models.CharField(max_length=150, blank=True)
     active = models.BooleanField(default=True)
+    residential_fee = models.DecimalField(
+        max_digits=9,
+        decimal_places=2,
+        default=Decimal('0.00'),
+        validators=[MinValueValidator(Decimal('0.00'))],
+        help_text='Fixed amount added to residential quotes, excluding GST.',
+    )
 
     class Meta:
         ordering = ['code']

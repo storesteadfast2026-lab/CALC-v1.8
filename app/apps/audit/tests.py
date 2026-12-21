@@ -176,9 +176,9 @@ class AuditAdminViewsTests(TestCase):
         self.request = RequestFactory().get('/admin/')
         self.request.user = self.staff
 
-    def test_separate_menus_and_partitioned_results(self):
+    def test_system_audit_menu_and_partitioned_results(self):
         index = self.client.get(reverse('admin:index'))
-        self.assertContains(index, reverse('admin:audit_useractivity_changelist'))
+        self.assertNotContains(index, reverse('admin:audit_useractivity_changelist'))
         self.assertContains(index, reverse('admin:audit_auditevent_changelist'))
         system = admin.site._registry[AuditEvent].get_queryset(self.request)
         users = admin.site._registry[UserActivity].get_queryset(self.request)
@@ -186,6 +186,14 @@ class AuditAdminViewsTests(TestCase):
         self.assertNotIn(self.activity, system)
         self.assertIn(self.activity.pk, users.values_list('pk', flat=True))
         self.assertNotIn(self.system.pk, users.values_list('pk', flat=True))
+
+    def test_dates_render_without_links_to_event_details(self):
+        for model_name, event in (('auditevent', self.system), ('useractivity', self.activity)):
+            with self.subTest(model_name=model_name):
+                response = self.client.get(reverse(f'admin:audit_{model_name}_changelist'))
+                detail_url = reverse(f'admin:audit_{model_name}_change', args=[event.pk])
+                self.assertContains(response, '<td class="field-created_at nowrap">')
+                self.assertNotContains(response, f'href="{detail_url}"')
 
     def test_filters_only_offer_events_in_their_own_view(self):
         for model, expected, excluded in [

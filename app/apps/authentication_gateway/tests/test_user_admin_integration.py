@@ -10,7 +10,7 @@ from apps.authentication_gateway.forms import (
     STHUserChangeForm,
     STHUserCreationForm,
 )
-from apps.authentication_gateway.models import CalculatorUserProfile
+from apps.authentication_gateway.models import CalculatorUserProfile, LoginSecurityPolicy
 from apps.authentication_gateway.services import (
     ADMINISTRATORS_GROUP,
     CUSTOMERS_GROUP,
@@ -75,6 +75,24 @@ class GroupBasedUserAdminTests(TestCase):
         self.assertNotContains(response, 'User permissions')
         self.assertNotContains(response, 'Staff status')
         self.assertContains(response, 'id_is_superuser')
+
+    def test_customer_client_dropdown_lists_only_clients_with_calculator_access(self):
+        Client.objects.create(code='DISABLED', name='Disabled', active=True, quoting_enabled=False)
+        Client.objects.create(code='ENABLED', name='Enabled', active=False, quoting_enabled=True)
+        Client.objects.create(code='INACTIVE', name='Inactive', active=False)
+        user = self.User.objects.create_user(username='calculator-customer')
+        configure_user_from_primary_group(user, CUSTOMERS_GROUP, self.client_record)
+
+        urls = (
+            reverse('admin:auth_user_add'),
+            reverse('admin:auth_user_change', args=[user.pk]),
+        )
+        for url in urls:
+            with self.subTest(url=url):
+                response = self.client.get(url, {'_popup': '1', '_account_dialog': '1'})
+                self.assertEqual(response.status_code, 200)
+                field = response.context['adminform'].form.fields['calculator_client']
+                self.assertEqual(list(field.queryset.values_list('code', flat=True)), ['ENABLED', 'STH'])
 
     def test_customer_group_creates_single_client_profile(self):
         user = self.User.objects.create_user(username='customer@example.com')
@@ -223,6 +241,9 @@ class DelegatedUserAdminTests(TestCase):
     def test_administrator_sees_users_and_only_normal_accounts(self):
         response = self.client.get(reverse('admin:auth_user_changelist'))
         self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Users &amp; Groups')
+        self.assertNotContains(response, reverse('admin:auth_group_changelist'))
+        self.assertNotContains(response, 'id="groups-table"')
         self.assertContains(response, self.target.username)
         self.assertNotContains(response, self.superuser.username)
         response = self.client.get(self.user_url(self.target))
@@ -236,11 +257,75 @@ class DelegatedUserAdminTests(TestCase):
             calculator_client=self.account.pk,
             password1='new-test-password-89', password2='new-test-password-89',
         ))
-        self.assertEqual(response.status_code, 302)
         user = self.User.objects.get(username='NEW-CUSTOMER')
+        self.assertRedirects(response, self.user_url(user))
         self.assertFalse(user.is_superuser)
         self.assertFalse(user.is_staff)
         self.assertEqual(user.calculator_profile.client, self.account)
+
+    def test_steadfast_client_selection_is_saved_and_shown_when_reopened(self):
+        second_client = Client.objects.create(code='OTHER', name='Other client')
+        url = self.user_url(self.target)
+        scopes = CalculatorUserProfile.ClientScope
+        selected = {
+            'calculator_client_scope': scopes.SELECTED_CLIENTS,
+            'calculator_allowed_clients': [self.account.pk, second_client.pk],
+        }
+        self.assertEqual(self.client.post(url, self.payload(**selected)).status_code, 302)
+
+        response = self.client.get(url)
+        self.assertContains(response, 'Client scope')
+        self.assertContains(response, 'user_client_scope.js')
+        form = response.context['adminform'].form
+        self.assertEqual(form['calculator_client_scope'].value(), scopes.SELECTED_CLIENTS)
+        self.assertCountEqual(form['calculator_allowed_clients'].value(), selected['calculator_allowed_clients'])
+
+        self.assertEqual(self.client.post(url, self.payload()).status_code, 302)
+        self.target.refresh_from_db()
+        profile = self.target.calculator_profile
+        self.assertEqual(profile.client_scope, scopes.SELECTED_CLIENTS)
+        self.assertCountEqual(profile.allowed_clients.all(), [self.account, second_client])
+
+        response = self.client.post(url, self.payload(calculator_client_scope=scopes.SELECTED_CLIENTS))
+        self.assertContains(response, 'Choose at least one active client.')
+        profile.refresh_from_db()
+        self.assertEqual(profile.client_scope, scopes.SELECTED_CLIENTS)
+        self.assertCountEqual(profile.allowed_clients.all(), [self.account, second_client])
+
+        response = self.client.post(url, self.payload(calculator_client_scope=scopes.ALL_CLIENTS))
+        self.assertEqual(response.status_code, 302)
+        profile.refresh_from_db()
+        self.assertEqual(profile.client_scope, scopes.ALL_CLIENTS)
+        self.assertFalse(profile.allowed_clients.exists())
+
+    def test_password_policy_applies_to_new_and_reset_passwords_for_the_target_group(self):
+        self.target.set_password('old')
+        self.target.save(update_fields=['password'])
+        requirements = {'min_characters': 12, 'min_digits': 2, 'min_symbols': 1}
+        LoginSecurityPolicy.objects.create(password_requirements={
+            CUSTOMERS_GROUP: requirements, STEADFAST_USERS_GROUP: requirements,
+        })
+        add_url = reverse('admin:auth_user_add')
+        data = self.payload(username='policy-customer', primary_access_group=CUSTOMERS_GROUP,
+                            calculator_client=self.account.pk)
+        response = self.client.post(add_url, {**data, 'password1': 'weak', 'password2': 'weak'})
+        self.assertContains(response, 'Use at least 12 characters.')
+        self.assertContains(response, 'Use at least 2 numbers.')
+        self.assertContains(response, 'Use at least 1 symbol.')
+        self.assertFalse(self.User.objects.filter(username='POLICY-CUSTOMER').exists())
+        password = 'test-customer-23!'
+        response = self.client.post(add_url, {**data, 'password1': password, 'password2': password})
+        self.assertEqual(response.status_code, 302)
+
+        reset_url = self.user_url(self.target, 'password_change')
+        response = self.client.post(reset_url, {'password1': 'weak', 'password2': 'weak'})
+        self.assertContains(response, 'Use at least 12 characters.')
+        self.target.refresh_from_db()
+        self.assertTrue(self.target.check_password('old'))
+        response = self.client.post(reset_url, {'password1': password, 'password2': password})
+        self.assertEqual(response.status_code, 302)
+        self.target.refresh_from_db()
+        self.assertTrue(self.target.check_password(password.upper()))
 
     def test_administrator_assigns_normal_role_and_deactivates_account(self):
         response = self.client.post(self.user_url(self.target), self.payload(
@@ -338,6 +423,69 @@ class DelegatedUserAdminTests(TestCase):
         self.assertTrue(user.is_superuser)
         self.assertTrue(user.is_staff)
         self.assertEqual(self.client.get(reverse('admin:auth_group_changelist')).status_code, 200)
+
+    def test_superuser_sees_groups_above_users_from_one_menu_entry(self):
+        self.client.force_login(self.superuser)
+        users_url = reverse('admin:auth_user_changelist')
+        response = self.client.get(users_url)
+        group = Group.objects.get(name=ADMINISTRATORS_GROUP)
+        group_url = reverse('admin:auth_group_change', args=(group.pk,))
+        self.assertContains(response, f'<a href="{group_url}">{group.name}</a>', html=True)
+        self.assertContains(response, reverse('admin:auth_group_add'))
+        markup = response.content.decode()
+        self.assertLess(markup.index('id="groups-table"'), markup.index('id="result_list"'))
+        entries = response.context['sidebar_settings_models']
+        self.assertEqual([(row['name'], row['admin_url']) for row in entries
+                          if row['object_name'] in ('User', 'Group')], [('Users & Groups', users_url)])
+        self.assertEqual(response.context['current_menu_url'], users_url)
+
+    def test_account_dialog_preserves_django_validation_and_confirms_saved_form(self):
+        self.client.force_login(self.superuser)
+        params = '?_popup=1&_account_dialog=1'
+        user_url = self.user_url(self.target)
+        group = Group.objects.create(name='Dispatch')
+        group_url = reverse('admin:auth_group_change', args=[group.pk])
+
+        for url, invalid, valid in (
+            (user_url, self.payload(username=''), self.payload(first_name='Updated')),
+            (group_url, {'name': ''}, {'name': 'Dispatch operations'}),
+        ):
+            with self.subTest(url=url):
+                standalone = self.client.get(url)
+                self.assertEqual(standalone['X-Frame-Options'], 'DENY')
+                self.assertNotContains(standalone, '.submit-row { display: none !important; }')
+                dialog = self.client.get(url + params)
+                self.assertEqual(dialog['X-Frame-Options'], 'SAMEORIGIN')
+                self.assertContains(dialog, '.submit-row { display: none !important; }')
+                self.assertContains(dialog, 'name="_save"')
+                response = self.client.post(url + params, {**invalid, '_popup': '1'})
+                self.assertTrue(response.context['adminform'].form.errors)
+                self.assertContains(response, '.submit-row { display: none !important; }')
+                self.assertNotContains(response, 'id="account-dialog-saved"')
+                response = self.client.post(url + params, {**valid, '_popup': '1'})
+                self.assertContains(response, 'id="account-dialog-saved"')
+
+        self.target.refresh_from_db()
+        group.refresh_from_db()
+        self.assertEqual(self.target.first_name, 'Updated')
+        self.assertEqual(group.name, 'Dispatch operations')
+
+    def test_inline_active_updates_only_account_status_and_enforces_permissions(self):
+        url = reverse('admin:auth_user_set_active', args=[self.target.pk])
+        super_url = reverse('admin:auth_user_set_active', args=[self.superuser.pk])
+        profile_id = CalculatorUserProfile.objects.get(user=self.target).pk
+
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertEqual(self.client.post(super_url, {'active': '0'}).status_code, 403)
+        for active in (False, True):
+            response = self.client.post(url, {'active': str(int(active))})
+            self.assertEqual(response.json(), {'active': active})
+            self.target.refresh_from_db()
+            self.assertEqual(self.target.is_active, active)
+            self.assertEqual(CalculatorUserProfile.objects.get(user=self.target).pk, profile_id)
+
+        self.client.force_login(self.superuser)
+        self.assertEqual(self.client.post(super_url, {'active': '0'}).status_code, 400)
 
     def test_superuser_promotes_and_demotes_with_required_normal_role(self):
         self.client.force_login(self.superuser)

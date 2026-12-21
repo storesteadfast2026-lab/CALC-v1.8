@@ -50,6 +50,17 @@ class ProductMaster(models.Model):
         return f'{self.original_filename} ({self.pk})'
 
 
+class ProductMasterCorrection(models.Model):
+    master = models.ForeignKey(ProductMaster, on_delete=models.CASCADE)
+    customer = models.ForeignKey('clients.Customer', on_delete=models.CASCADE)
+    rows = models.JSONField(default=dict)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=('master', 'customer'), name='product_master_correction_scope'),
+        ]
+
+
 def stock_master_upload_to(instance, filename):
     """Store each global Stock snapshot independently of any Client."""
     from uuid import uuid4
@@ -150,6 +161,7 @@ class ExternalDataFile(models.Model):
     """Uploaded or downloaded external source with validation/import history."""
 
     FILE_TYPES = [
+        ('CUSTOMERS', 'Customers'),
         ('PRODUCTS', 'Products'),
         ('STOCK', 'Stock'),
         ('FUEL', 'Fuel'),

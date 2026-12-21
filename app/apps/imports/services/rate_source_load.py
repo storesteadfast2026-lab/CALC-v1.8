@@ -331,7 +331,7 @@ def _purge_old_rows(client, file_type):
     return purged
 
 
-def load_source(external_file, *, actor=None, request=None):
+def load_source(external_file, *, actor=None, request=None, retain_history=False):
     """Store a validated version and mark it as the version in use for comparison."""
     _require_supported(external_file)
     with transaction.atomic():
@@ -363,7 +363,9 @@ def load_source(external_file, *, actor=None, request=None):
         locked.error_message = ''
         locked.save(update_fields=['status', 'previous_active_file', 'activated_by', 'activated_at',
                                    'imported_by', 'last_imported_at', 'import_summary', 'error_message'])
-        summary['versions_purged'] = _purge_old_rows(locked.client, locked.file_type)
+        summary['versions_purged'] = (
+            0 if retain_history else _purge_old_rows(locked.client, locked.file_type)
+        )
         create_audit_event(
             event_type='RATE_SOURCE_LOADED',
             message=f'{locked.file_type} source loaded for {locked.client.code}; quotes unchanged.',

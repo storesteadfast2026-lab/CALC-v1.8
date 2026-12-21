@@ -1,7 +1,9 @@
 from django import forms
+from django.contrib.admin.widgets import FilteredSelectMultiple
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import UserChangeForm, UserCreationForm
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 
 from apps.clients.models import Client
 
@@ -111,14 +113,39 @@ def _calculator_client_field():
     )
 
 
+def _calculator_client_scope_field():
+    scope = CalculatorUserProfile.ClientScope
+    return forms.ChoiceField(
+        label='Client scope',
+        choices=(
+            (scope.ALL_CLIENTS, scope.ALL_CLIENTS.label),
+            (scope.SELECTED_CLIENTS, scope.SELECTED_CLIENTS.label),
+        ),
+        required=False,
+        initial=scope.ALL_CLIENTS,
+    )
+
+
+def _calculator_allowed_clients_field():
+    return forms.ModelMultipleChoiceField(
+        label='Allowed clients',
+        queryset=Client.objects.none(),
+        required=False,
+        widget=FilteredSelectMultiple('clients', is_stacked=False),
+        help_text='Move the clients this user can access to Chosen clients.',
+    )
+
+
 class PrimaryAccessFieldsMixin:
     """Clear group-based access behaviour shared by User add/change forms."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['calculator_client'].queryset = Client.objects.filter(
-            active=True
+            Client.CAN_QUOTE
         ).order_by('code')
+        allowed_clients_field = self.fields['calculator_allowed_clients']
+        eligible_clients = Q(active=True)
 
         user = self.instance
         if 'is_superuser' in self.fields:
@@ -133,6 +160,8 @@ class PrimaryAccessFieldsMixin:
                 if 'is_superuser' not in self.fields:
                     self.fields['primary_access_group'].disabled = True
                     self.fields['calculator_client'].disabled = True
+                    self.fields['calculator_client_scope'].disabled = True
+                    allowed_clients_field.disabled = True
                 self.fields['primary_access_group'].help_text = (
                     'Super User access comes from Django is_superuser and does '
                     'not require a primary access group. Select a group when '
@@ -152,6 +181,13 @@ class PrimaryAccessFieldsMixin:
                 profile = None
             if profile and profile.role == CalculatorUserProfile.Role.CUSTOMER_USER:
                 self.initial['calculator_client'] = profile.client_id
+            if profile and profile.client_scope == CalculatorUserProfile.ClientScope.SELECTED_CLIENTS:
+                self.initial['calculator_client_scope'] = profile.client_scope
+                assigned_clients = profile.allowed_clients.values_list('pk', flat=True)
+                self.initial['calculator_allowed_clients'] = assigned_clients
+                eligible_clients |= Q(pk__in=assigned_clients)
+
+        allowed_clients_field.queryset = Client.objects.filter(eligible_clients).order_by('code')
 
     def clean(self):
         cleaned = super().clean()
@@ -167,19 +203,36 @@ class PrimaryAccessFieldsMixin:
             if client is None:
                 self.add_error(
                     'calculator_client',
-                    'Customers require one active client.',
+                    'Select one client for this customer user.',
                 )
         elif client is not None:
             self.add_error(
                 'calculator_client',
                 'Only Customers use the single Customer client field.',
             )
+        if (
+            group_name == STEADFAST_USERS_GROUP
+            and cleaned.get('calculator_client_scope') == CalculatorUserProfile.ClientScope.SELECTED_CLIENTS
+            and 'calculator_allowed_clients' in cleaned
+            and not any(client.active for client in cleaned['calculator_allowed_clients'])
+        ):
+            self.add_error('calculator_allowed_clients', 'Choose at least one active client.')
         return cleaned
 
 
 class STHUserCreationForm(UppercaseCredentialsMixin, PrimaryAccessFieldsMixin, UserCreationForm):
     primary_access_group = _primary_access_group_field()
     calculator_client = _calculator_client_field()
+    calculator_client_scope = _calculator_client_scope_field()
+    calculator_allowed_clients = _calculator_allowed_clients_field()
+
+    def validate_password_for_user(self, user):
+        # The selected group is only saved after the new user has a primary key.
+        user._password_policy_group = self.cleaned_data.get('primary_access_group')
+        try:
+            super().validate_password_for_user(user)
+        finally:
+            del user._password_policy_group
 
     class Meta(UserCreationForm.Meta):
         model = get_user_model()
@@ -189,6 +242,8 @@ class STHUserCreationForm(UppercaseCredentialsMixin, PrimaryAccessFieldsMixin, U
 class STHUserChangeForm(UppercaseCredentialsMixin, PrimaryAccessFieldsMixin, UserChangeForm):
     primary_access_group = _primary_access_group_field()
     calculator_client = _calculator_client_field()
+    calculator_client_scope = _calculator_client_scope_field()
+    calculator_allowed_clients = _calculator_allowed_clients_field()
 
     class Meta(UserChangeForm.Meta):
         model = get_user_model()

@@ -1,0 +1,21 @@
+{% load i18n %}
+  <tr data-charge-row>
+    {% if section.show_record_number %}<th scope="row">#{{ charge.pk }}</th>{% endif %}
+    {% if form %}
+      {% for field in form %}
+        <td>
+          {% if forloop.first %}{{ form.non_field_errors }}{% endif %}
+          {{ field.errors }}
+          <label class="visually-hidden" for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+        </td>
+      {% endfor %}
+    {% else %}
+      {% for value in charge.values %}<td>{{ value|default_if_none:'—' }}</td>{% endfor %}
+    {% endif %}
+    {% if section.new_form %}
+      <td>
+        {% if draft %}<button type="button" class="carrier-row-button" data-cancel-charge>{% translate "Remove draft" %}</button>{% endif %}
+      </td>
+    {% endif %}
+  </tr>

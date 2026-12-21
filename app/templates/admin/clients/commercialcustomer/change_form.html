@@ -1,0 +1,82 @@
+{% extends 'admin/change_form.html' %}
+
+{% block object-tools-items %}
+  {{ block.super }}
+  {% if can_delete_commercial_group and original %}
+    <li><a href="{% url 'admin:clients_commercialcustomer_delete_group' original.pk %}">Delete group</a></li>
+  {% endif %}
+{% endblock %}
+
+{% block form_top %}
+  {{ block.super }}
+  <p><a href="{{ commercial_groups_url }}">Back to Comercial Groups</a></p>
+{% endblock %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <style>
+    .commercial-customer-links table { width: 100%; }
+    .commercial-customer-links .unlink-column { width: 1%; text-align: center; }
+    .commercial-customer-links .unlink-column label { display: inline; width: auto; padding: 0; }
+    .commercial-customer-links th, .commercial-customer-links td { vertical-align: middle; }
+    .commercial-customer-links .select2-container { max-width: 100%; }
+  </style>
+{% endblock %}
+
+{% block field_sets %}
+  {% for fieldset in adminform %}
+    {% if fieldset.name == 'Linked customer codes' %}
+      {% with remove_field=adminform.form.customer_links_to_remove add_field=adminform.form.customer_codes_to_add %}
+        <fieldset class="module aligned commercial-customer-links" aria-labelledby="linked-customer-codes-heading">
+          <h2 class="fieldset-heading" id="linked-customer-codes-heading">Linked customer codes</h2>
+          <div class="form-row">
+            {{ remove_field.errors }}
+            {% if remove_field|length %}
+              <div id="id_customer_links_to_remove">
+                <table aria-labelledby="linked-customer-codes-heading">
+                  <thead>
+                    <tr>
+                      <th scope="col">Code</th>
+                      <th scope="col">Customer name</th>
+                      <th scope="col" class="unlink-column">Unlink</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for choice in remove_field %}
+                      {% with customer=choice.data.value.instance.source_customer %}
+                        <tr>
+                          <th scope="row">
+                            {% if can_view_linked_customers %}
+                              <a href="{% url 'admin:clients_customer_change' customer.pk %}">{{ customer.code }}</a>
+                            {% else %}
+                              {{ customer.code }}
+                            {% endif %}
+                          </th>
+                          <td>{{ customer.name }}</td>
+                          <td class="unlink-column">
+                            <label for="{{ choice.id_for_label }}">
+                              {{ choice.tag }} <span class="visually-hidden">{{ choice.choice_label }}</span>
+                            </label>
+                          </td>
+                        </tr>
+                      {% endwith %}
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            {% endif %}
+            <p class="help">{{ remove_field.help_text }}</p>
+          </div>
+          <div class="form-row">
+            {{ add_field.errors }}
+            {{ add_field.label_tag }}
+            {{ add_field }}
+            <p class="help" id="{{ add_field.auto_id }}_helptext">{{ add_field.help_text }}</p>
+          </div>
+        </fieldset>
+      {% endwith %}
+    {% else %}
+      {% include 'admin/includes/fieldset.html' with heading_level=2 prefix='fieldset' id_prefix=0 id_suffix=forloop.counter0 %}
+    {% endif %}
+  {% endfor %}
+{% endblock %}

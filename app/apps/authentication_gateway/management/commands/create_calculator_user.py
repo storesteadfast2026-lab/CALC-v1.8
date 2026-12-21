@@ -8,6 +8,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from apps.authentication_gateway.models import CalculatorUserProfile
+from apps.authentication_gateway.password_policy import validate_group_password
 from apps.authentication_gateway.services import (
     ADMINISTRATORS_GROUP,
     CUSTOMERS_GROUP,
@@ -79,9 +80,9 @@ class Command(BaseCommand):
                 raise CommandError(
                     'Customer User cannot use --allowed-client, --all-clients or --django-admin.'
                 )
-            client = Client.objects.filter(code__iexact=client_code, active=True).first()
+            client = Client.objects.filter(Client.AVAILABLE_FOR_USER_ASSIGNMENT, code__iexact=client_code).first()
             if client is None:
-                raise CommandError(f'Active client not found: {client_code}')
+                raise CommandError(f'Client unavailable for user assignment: {client_code}')
             profile_role = CalculatorUserProfile.Role.CUSTOMER_USER
             scope = CalculatorUserProfile.ClientScope.SINGLE_CLIENT
             selected_clients = []
@@ -107,7 +108,7 @@ class Command(BaseCommand):
             )
             selected_clients = []
             for code in allowed_codes:
-                selected = Client.objects.filter(code__iexact=code, active=True).first()
+                selected = Client.objects.filter(Client.AVAILABLE_FOR_USER_ASSIGNMENT, code__iexact=code).first()
                 if selected and selected not in selected_clients:
                     selected_clients.append(selected)
             selected_clients.sort(key=lambda item: item.code)
@@ -115,7 +116,7 @@ class Command(BaseCommand):
             missing_codes = [code for code in allowed_codes if code.casefold() not in found_codes]
             if missing_codes:
                 raise CommandError(
-                    'Active client(s) not found: ' + ', '.join(sorted(missing_codes))
+                    'Client(s) unavailable for user assignment: ' + ', '.join(sorted(missing_codes))
                 )
             access_group_name = (
                 ADMINISTRATORS_GROUP if django_admin else STEADFAST_USERS_GROUP
@@ -145,6 +146,10 @@ class Command(BaseCommand):
                 raise CommandError('Password cannot be empty.')
             if password != confirmation:
                 raise CommandError('Passwords do not match.')
+            try:
+                validate_group_password(password, access_group_name)
+            except ValidationError as exc:
+                raise CommandError(' '.join(exc.messages)) from exc
             user.set_password(password)
         else:
             user.set_unusable_password()

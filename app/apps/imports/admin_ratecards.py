@@ -184,6 +184,8 @@ class RatecardUploadAdminMixin:
                                 {**self.admin_site.each_context(request), 'opts': self.model._meta,
                                  'title': f'STH {obj.get_file_type_display().lower()} source review',
                                  'source': obj, 'preview': preview,
+                                 'raw_validation_json': json.dumps(obj.validation_summary, indent=2, ensure_ascii=False) if obj.validation_summary else '',
+                                 'raw_import_json': json.dumps(obj.import_summary, indent=2, ensure_ascii=False) if obj.import_summary else '',
                                  'can_prepare': can_validate and obj.status in {'UPLOADED', 'VALIDATED', 'VALIDATION_FAILED'},
                                  'can_load': can_load and obj.status == 'VALIDATED',
                                  'can_rollback': can_load and obj.status == 'ACTIVE'})

@@ -521,7 +521,10 @@ class ExternalDataFileAdmin(RatecardUploadAdminMixin, FtpInboxAdminMixin, Postco
         qs = super().get_queryset(request)
         if request.user.is_superuser:
             return qs
-        return qs.filter(client__in=self._clients(request))
+        qs = qs.filter(client__in=self._clients(request))
+        if not is_import_admin(request.user):
+            qs = qs.exclude(file_type='CUSTOMERS')
+        return qs
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         if db_field.name == 'client':
@@ -544,6 +547,12 @@ class ExternalDataFileAdmin(RatecardUploadAdminMixin, FtpInboxAdminMixin, Postco
     date_hierarchy = 'uploaded_at'
     ordering = ('-uploaded_at',)
 
+
+    def changelist_view(self, request, extra_context=None):
+        context = dict(extra_context or {})
+        if request.GET.get('file_type__exact') == 'CUSTOMERS' and is_import_admin(request.user):
+            context['manual_customer_history_url'] = reverse('admin:clients_customerimport_changelist')
+        return super().changelist_view(request, extra_context=context)
 
     def get_inlines(self, request, obj):
         if obj is not None and obj.file_type == 'SUBURBS':
@@ -1418,12 +1427,21 @@ class ExternalDataFileAdmin(RatecardUploadAdminMixin, FtpInboxAdminMixin, Postco
         }
         return TemplateResponse(request, 'admin/imports/externaldatafile/fetch_fuel.html', context)
 
+    def _require_shared_fuel_access(self, request):
+        if not request.user.is_superuser and Client.objects.filter(active=True).exclude(
+            pk__in=self._clients(request).values('pk'),
+        ).exists():
+            raise PermissionDenied('Access to all active clients is required for shared FTP fuel.')
+
     def validate_fuel_view(self, request, object_id):
         self._require_permission(request, 'imports.validate_external_data_file')
         obj = get_object_or_404(self.get_queryset(request), pk=object_id, file_type='FUEL')
         if request.method == 'POST':
             try:
-                summary = validate_fuel_file(obj, actor=request.user, request=request)
+                shared_ftp = obj.source_method == 'FTP_DROP'
+                if shared_ftp:
+                    self._require_shared_fuel_access(request)
+                summary = validate_fuel_file(obj, actor=request.user, request=request, shared_ftp=shared_ftp)
                 self.message_user(
                     request,
                     f'Fuel validation passed: {summary["rows_valid"]} rows; '
@@ -1447,8 +1465,12 @@ class ExternalDataFileAdmin(RatecardUploadAdminMixin, FtpInboxAdminMixin, Postco
         form = FuelActivationForm(request.POST or None, user=request.user)
         if request.method == 'POST' and form.is_valid():
             try:
+                shared_ftp = obj.source_method == 'FTP_DROP'
+                if shared_ftp:
+                    self._require_shared_fuel_access(request)
                 summary = activate_fuel_file(
                     obj,
+                    shared_ftp=shared_ftp,
                     actor=request.user,
                     request=request,
                     force_expired=form.cleaned_data['force_expired'],
@@ -1478,6 +1500,8 @@ class ExternalDataFileAdmin(RatecardUploadAdminMixin, FtpInboxAdminMixin, Postco
         form = FuelRollbackForm(request.POST or None)
         if request.method == 'POST' and form.is_valid():
             try:
+                if (obj.import_summary or {}).get('shared_ftp'):
+                    self._require_shared_fuel_access(request)
                 summary = rollback_fuel_file(
                     obj,
                     actor=request.user,

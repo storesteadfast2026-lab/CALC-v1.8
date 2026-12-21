@@ -1,0 +1,84 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'clients/admin/customer-profile-selection.css' %}">
+  <link rel="stylesheet" href="{% static 'locations/admin/bulk-address-assignments.css' %}">
+{% endblock %}
+
+{% block extrahead %}
+  {{ block.super }}
+  <script src="{% static 'locations/admin/bulk-address-assignments.js' %}" defer></script>
+{% endblock %}
+
+{% block breadcrumbs %}
+  <div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">Home</a> &rsaquo;
+    <a href="{% url 'admin:app_list' app_label='locations' %}">Locations</a> &rsaquo; {{ title }}
+  </div>
+{% endblock %}
+
+{% block content %}
+<div id="address-workspace">
+  <form method="post" action="{{ workspace_url }}" id="address-assignments" data-user="{{ user.pk }}">
+    {% csrf_token %}
+    {{ form.errors }}
+    <section class="module address-panel customer-profile-toolbar">
+      <div class="address-tools">
+        <label for="address-search">Search customers</label>
+        <input type="search" id="address-search" placeholder="Code or name">
+      </div>
+      <fieldset class="customer-profile-options">
+        <legend>From Addresses</legend>
+        {% for address in addresses %}
+          <div class="address-choice">
+            <label for="address-choice-{{ address.pk }}">
+              <input type="checkbox" id="address-choice-{{ address.pk }}" data-address="{{ address.pk }}"
+                     {% if address.available_to_all %}data-shared{% endif %} disabled>
+              <span>{{ address.name }}{% if address.available_to_all %} <small>Shared</small>{% endif %}</span>
+            </label>
+            <button type="button" class="address-default" data-default="{{ address.pk }}"
+                    aria-label="Make {{ address.name }} the default" disabled>Make default</button>
+          </div>
+        {% empty %}
+          <p>No active addresses.</p>
+        {% endfor %}
+      </fieldset>
+      <div class="address-tools">
+        <input type="hidden" name="changes">
+        <button type="submit" class="button" id="address-save" disabled>Save assignments</button>
+        <button class="button" type="button" id="address-select-all">Select all filtered</button>
+        <button class="button" type="button" id="address-clear">Clear selection</button>
+        <span id="address-selection" role="status"></span>
+      </div>
+    </section>
+    <section class="module address-panel">
+        <div class="address-table">
+          <table>
+            <thead><tr>
+              <th scope="col"><input type="checkbox" id="address-check-all" aria-label="Select filtered customers"></th>
+              <th scope="col">Code</th><th scope="col">Customer</th>
+              <th scope="col">From Addresses</th><th scope="col">Default address</th>
+            </tr></thead>
+            <tbody>
+              {% for row in rows %}
+                {% with customer=row.customer %}
+                <tr data-customer-row>
+                  <td><input type="checkbox" value="{{ customer.pk }}" aria-label="Select {{ customer.code }}"></td>
+                  <th scope="row" data-customer-code>{{ customer.code }}</th>
+                  <td data-customer-name>{{ customer.name }}</td>
+                  <td>{{ row.address_names|join:', '|default:'—' }}</td>
+                  <td>{{ row.default.name|default:"—" }}</td>
+                </tr>
+                {% endwith %}
+              {% endfor %}
+              <tr id="address-empty" hidden><td colspan="5">No customers match the filter.</td></tr>
+            </tbody>
+          </table>
+        </div>
+    </section>
+    {{ assignment_state|json_script:"address-assignment-state" }}
+  </form>
+</div>
+{% endblock %}

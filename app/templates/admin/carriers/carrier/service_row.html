@@ -1,20 +1,35 @@
 {% load i18n %}
 <div class="carrier-service">
   {% if service.form %}
-    <label class="carrier-service-toggle" for="{{ service.form.active.id_for_label }}">
-      {{ service.form.active }}
-      <span data-service-label>{% if service.is_new %}{% translate "New service" %}{% else %}{{ service.form.service_code.value }}{% endif %}</span>
-      <span class="visually-hidden"> — {% translate "Service active" %} ({{ row.object.code }})</span>
-    </label>
-    {{ service.form.active.errors }}
-    <details {% if service.is_new or service.form.errors %}open{% endif %}>
-      <summary>{% translate "Edit" %}<span class="visually-hidden"> {% translate "service" %} {{ service.form.service_code.value }} ({{ row.object.code }})</span></summary>
-      {{ service.form.non_field_errors }}
-      {{ service.form.service_code.errors }}
-      <label for="{{ service.form.service_code.id_for_label }}">{% translate "Service code" %}</label>{{ service.form.service_code }}
-      {{ service.form.service_name.errors }}
-      <label for="{{ service.form.service_name.id_for_label }}">{% translate "Service name" %}</label>{{ service.form.service_name }}
-      {% if service.is_new %}<button type="button" class="carrier-row-button" data-cancel-service>{% translate "Cancel" %}</button>{% endif %}
-    </details>
-  {% else %}{{ service.object.service_code }} — {{ service.object.service_name }} ({{ service.object.active|yesno:"Yes,No" }}){% endif %}
+    {{ service.form.non_field_errors }}
+    <div class="carrier-edit-fields">
+      <div class="carrier-service-code">
+        {{ service.form.service_code.errors }}
+        <label for="{{ service.form.service_code.id_for_label }}">{% translate "Service code" %}</label>
+        {{ service.form.service_code }}
+      </div>
+      <div class="carrier-service-name">
+        {{ service.form.service_name.errors }}
+        <label for="{{ service.form.service_name.id_for_label }}">{% translate "Service name" %}</label>
+        {{ service.form.service_name }}
+      </div>
+      <div>
+        {{ service.form.active.errors }}
+        <label class="carrier-toggle" for="{{ service.form.active.id_for_label }}">
+          {{ service.form.active }}
+          {% translate "Active" %}<span class="visually-hidden"> — {{ service.form.service_code.value }} ({{ row.object.code }})</span>
+        </label>
+      </div>
+    </div>
+    {% if service.is_new %}<button type="button" class="carrier-row-button" data-cancel-service>{% translate "Cancel" %}</button>{% endif %}
+  {% else %}
+    <div class="carrier-service-identity">
+      <strong>{{ service.object.service_code }}</strong>
+      {% if service.object.service_name and service.object.service_name != service.object.service_code %}<span>{{ service.object.service_name }}</span>{% endif %}
+      <span>{{ service.object.active|yesno:_("Active,Inactive") }}</span>
+    </div>
+  {% endif %}
+  {% if service.configurations or service.configuration_service_url %}
+    {% include "admin/carriers/carrier/configuration_link.html" %}
+  {% endif %}
 </div>

@@ -1,0 +1,20 @@
+services:
+  sftp:
+    build:
+      context: ./docker/sftp-test
+    restart: unless-stopped
+    ports:
+      - "192.168.16.120:2222:2222"
+    volumes:
+      - ./ftp_inbox:/srv/sftp/uploads
+      - sftp_test_host_keys:/var/lib/sftp-host
+      - sftp_test_authorized_keys:/etc/sftp-authorized-keys:ro
+    healthcheck:
+      test: ["CMD", "ssh-keyscan", "-T", "3", "-p", "2222", "127.0.0.1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  sftp_test_host_keys:
+  sftp_test_authorized_keys:

@@ -1,0 +1,10 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block content %}
+  <ul class="object-tools">
+    <li><a href="{{ configuration_add_url }}" class="addlink">{% translate "Add configuration" %}</a></li>
+  </ul>
+  <p>{% translate "No configurations available for this service." %}</p>
+  <p><a href="{{ carrier_return_url }}">{% translate "Back to Carriers" %}</a></p>
+{% endblock %}

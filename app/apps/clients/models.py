@@ -7,26 +7,46 @@ from django.db import models
 from django.db.models import Q
 
 
+def allowed_cubic_margins(options):
+    """Return configured whole-number allowances, always including zero."""
+    values = {0}
+    for raw_value in options or []:
+        try:
+            value = int(raw_value)
+        except (TypeError, ValueError):
+            continue
+        if 0 <= value <= 100:
+            values.add(value)
+    return sorted(values)
+
+
 class Client(models.Model):
     """Customer account that owns a calculator."""
+    CAN_QUOTE = Q(quoting_enabled=True) | Q(quoting_enabled__isnull=True, active=True)
+    AVAILABLE_FOR_USER_ASSIGNMENT = Q(active=True) | Q(quoting_enabled__isnull=False)
     DIMENSION_FALLBACK_CHOICES = [
         ('NONE', 'No fallback'),
         ('OUTER', 'Outer dimensions'),
         ('INNER', 'Inner dimensions'),
         ('PIECE', 'Piece dimensions'),
     ]
+    DIMENSION_FALLBACK_OVERRIDE_CHOICES = [
+        ('DEFAULT', 'Use general default'),
+        *DIMENSION_FALLBACK_CHOICES,
+    ]
 
     code = models.CharField(max_length=20, unique=True)
     name = models.CharField(max_length=150)
     dimension_fallback_source = models.CharField(
         max_length=10,
-        choices=DIMENSION_FALLBACK_CHOICES,
-        default='NONE',
+        choices=DIMENSION_FALLBACK_OVERRIDE_CHOICES,
+        default='DEFAULT',
         help_text=(
             'Used only when all three primary Product dimensions are zero or missing. '
             'Primary dimensions always take precedence.'
         ),
     )
+    # Retain historical account values. Validation uses CarrierGeneralSettings.
     cubic_dimension_confirmation_factor = models.DecimalField(
         max_digits=8,
         decimal_places=3,
@@ -38,6 +58,12 @@ class Client(models.Model):
         ),
     )
     active = models.BooleanField(default=True)
+    quoting_enabled = models.BooleanField(null=True, default=None, editable=False)
+    residential_fee_by_default = models.BooleanField(
+        'Residential fee by default',
+        default=False,
+        help_text='Preselect the residential fee on new quotes for this customer.',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -48,6 +74,14 @@ class Client(models.Model):
 
     def __str__(self):
         return f'{self.code} - {self.name}'
+
+    @property
+    def can_quote(self):
+        return self.active if self.quoting_enabled is None else self.quoting_enabled
+
+    @property
+    def available_for_user_assignment(self):
+        return self.active or self.quoting_enabled is not None
 
 
 class FreightCalculator(models.Model):
@@ -77,16 +111,7 @@ class FreightCalculator(models.Model):
         return f'{self.client.code} / {self.name} {self.version}'
 
     def allowed_cubic_margins(self):
-        """Return configured whole-number allowances, always including zero."""
-        values = {0}
-        for raw_value in self.cubic_margin_options or []:
-            try:
-                value = int(raw_value)
-            except (TypeError, ValueError):
-                continue
-            if 0 <= value <= 100:
-                values.add(value)
-        return sorted(values)
+        return allowed_cubic_margins(self.cubic_margin_options)
 
 
 class Customer(models.Model):
@@ -134,6 +159,36 @@ class Customer(models.Model):
 
     def __str__(self):
         return f'{self.code} — {self.name}'
+
+
+class CustomerCarrierProfileAssignment(models.Model):
+    """Administrative assignment to a profile identified by its account and service."""
+
+    customer = models.ForeignKey(Customer, on_delete=models.CASCADE, related_name='carrier_profile_assignments')
+    profile_account = models.ForeignKey(Client, on_delete=models.CASCADE)
+    carrier_service = models.ForeignKey('carriers.CarrierService', on_delete=models.CASCADE)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['customer', 'profile_account', 'carrier_service'],
+                name='clients_unique_customer_carrier_profile',
+            ),
+        ]
+
+
+class CustomerCalculatorOptions(models.Model):
+    """Options that can be set independently of a linked Freight Account."""
+
+    customer = models.OneToOneField(Customer, on_delete=models.CASCADE, related_name='calculator_options')
+    use_general_defaults = models.BooleanField(default=True)
+    custom_freight_enabled = models.BooleanField(default=False)
+    cubic_margin_enabled = models.BooleanField(default=False)
+    cubic_margin_options = models.JSONField(default=list, blank=True)
+    visible_history_days = models.PositiveSmallIntegerField(default=14)
+
+    def allowed_cubic_margins(self):
+        return allowed_cubic_margins(self.cubic_margin_options)
 
 
 def customer_import_upload_to(instance, filename):

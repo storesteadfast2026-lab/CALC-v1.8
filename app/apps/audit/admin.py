@@ -26,6 +26,7 @@ class EventTypeFilter(admin.SimpleListFilter):
 @admin.register(AuditEvent)
 class AuditEventAdmin(admin.ModelAdmin):
     list_display = ('created_at', 'event_type', 'severity', 'actor', 'ip_address', 'client', 'external_file', 'message_short')
+    list_display_links = None
     list_filter = ('severity', EventTypeFilter, 'client', 'created_at')
     search_fields = ('actor__username', 'ip_address', 'event_type', 'message', 'request_id', 'metadata')
     list_select_related = ('actor', 'client', 'external_file')
@@ -126,6 +127,10 @@ class UserActivityAdmin(AuditEventAdmin):
 
     def get_queryset(self, request):
         return admin.ModelAdmin.get_queryset(self, request).filter(event_type__startswith='USER_')
+
+    def get_model_perms(self, request):
+        # The full history is linked from Login & Security.
+        return {}
 
     def has_view_permission(self, request, obj=None):
         # Keep the existing audit permission boundary; no extra permissions

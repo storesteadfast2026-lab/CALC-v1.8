@@ -10,6 +10,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from apps.audit.models import AuditEvent
+from apps.clients.calculator_customer_enable import set_calculator_quoting
 from apps.clients.customer_import import (
     CustomerImportError, import_customers, preview_customers,
 )
@@ -102,6 +103,21 @@ class CustomerImportTests(TestCase):
         self.assertEqual((history.created_count, history.updated_count, history.missing_count), (0, 1, 1))
         self.assertEqual(Customer.objects.count(), 111)
         self.assertEqual(Customer.objects.get(code='ABC').name, 'Updated name')
+
+    def test_customer_file_updates_source_fields_without_reenabling_quotes(self):
+        import_customers(XLS_CONTENT, filename='customers.xls')
+        customer = Customer.objects.get(code='STH')
+        set_calculator_quoting(customer.pk, False)
+
+        self.rows[1][1] = 'Updated STH'
+        import_customers(XLS_CONTENT, filename='customers.xls')
+
+        customer.refresh_from_db()
+        self.sth.refresh_from_db()
+        self.assertEqual(customer.name, 'Updated STH')
+        self.assertEqual(customer.linked_client_id, self.sth.pk)
+        self.assertTrue(self.sth.active)
+        self.assertFalse(self.sth.can_quote)
 
     def test_invalid_blank_and_duplicate_codes_block_import(self):
         self.rows[2][0] = ''

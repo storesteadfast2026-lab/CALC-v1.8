@@ -1,4 +1,5 @@
 from django.contrib.auth import authenticate, get_user_model
+from django.core import mail
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
@@ -77,6 +78,44 @@ class InterfaceTests(TestCase):
         limited = get_user_model().objects.create_user('LIMITED', is_staff=True)
         self.client.force_login(limited)
         self.assertEqual(self.autosave(token).status_code, 403)
+
+    def test_interface_settings_saves_ftp_email_config(self):
+        url = reverse('admin:authentication_gateway_interfacesettings_change', args=[1])
+        self.assertContains(self.client.get(url), 'FTP Messages')
+        response = self.client.post(url, {
+            'autosave_minutes': 5,
+            'contact_name': 'Support team',
+            'ftp_report_recipient': 'operations@example.com',
+            'ftp_report_message': 'Please review the FTP import.',
+            '_continue': 'Save and continue editing',
+        })
+        self.assertRedirects(response, url)
+        saved = InterfaceSettings.objects.get(pk=1).customer_service_messages
+        self.assertEqual(saved['ftp_report_recipient'], 'operations@example.com')
+        self.assertEqual(saved['ftp_report_message'], 'Please review the FTP import.')
+        self.assertEqual(saved['contact_name'], 'Support team')
+
+    def test_ftp_test_email_uses_unsaved_fields_without_changing_settings(self):
+        InterfaceSettings.objects.update_or_create(pk=1, defaults={'customer_service_messages': {
+            'ftp_report_recipient': 'saved@example.com',
+        }})
+        page = reverse('admin:authentication_gateway_interfacesettings_change', args=[1])
+        url = reverse('admin:authentication_gateway_interfacesettings_ftp_test')
+        self.assertContains(self.client.get(page), f'data-ftp-test-url="{url}"')
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertEqual(self.client.post(url, {'ftp_report_recipient': 'invalid'}).status_code, 400)
+        self.assertEqual(len(mail.outbox), 0)
+        response = self.client.post(url, {
+            'ftp_report_recipient': 'test@example.com',
+            'ftp_report_message': 'Custom introductory text.',
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(mail.outbox[0].to, ['test@example.com'])
+        self.assertEqual(mail.outbox[0].subject, '[Test] FTP import results')
+        self.assertTrue(mail.outbox[0].body.startswith('Custom introductory text.'))
+        self.assertIn('SAMPLE-SKU', mail.outbox[0].body)
+        saved = InterfaceSettings.objects.get(pk=1).customer_service_messages
+        self.assertEqual(saved['ftp_report_recipient'], 'saved@example.com')
 
     def test_new_related_records_require_manual_save(self):
         response = self.autosave(self.token(), **{

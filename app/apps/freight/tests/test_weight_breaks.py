@@ -3,7 +3,7 @@ from decimal import Decimal
 from django.test import SimpleTestCase, TestCase
 
 from apps.carriers.models import Carrier, CarrierService, ClientCarrierConfig
-from apps.clients.models import Client
+from apps.clients.models import Client, Customer, CustomerCarrierProfileAssignment
 from apps.freight.services.calculator import (
     FreightCalculatorService, _teamex_weight_break, _tfmx_weight_break,
 )
@@ -44,11 +44,15 @@ class QuotedWeightBandTests(TestCase):
 
     def setUp(self):
         self.sth = Client.objects.create(code='STH', name='STH')
+        self.customer = Customer.objects.create(code='STH', name='STH', source_row_number=1, linked_client=self.sth)
         for code, rates in self.bands.items():
             carrier = Carrier.objects.create(code=code)
             service = CarrierService.objects.create(carrier=carrier, service_code='ROAD')
             ClientCarrierConfig.objects.create(client=self.sth, carrier_service=service,
                                                cubic_conversion=Decimal('250'))
+            CustomerCarrierProfileAssignment.objects.create(
+                customer=self.customer, profile_account=self.sth, carrier_service=service,
+            )
             FreightZone.objects.create(client=self.sth, carrier_service=service, suburb='MELBOURNE',
                                        state='VIC', postcode='3000', zone='MEL')
             for band, per_kg in rates.items():
@@ -56,20 +60,44 @@ class QuotedWeightBandTests(TestCase):
                                            weight_break=band, freight_type='C',
                                            per_kg=Decimal(per_kg))
 
-    def quote(self, weight):
+    def quote(self, weight, *, residential_fee=False):
         line = FreightLine(sku=None, quantity=Decimal('1'), freight_type='C', length_m=Decimal('1'),
                            width_m=Decimal('1'), height_m=Decimal('1'), weight_kg=Decimal(weight),
                            cubic_m3=Decimal('0.001'))
         request = FreightRequest(client_code='STH', from_address_id=None, suburb='MELBOURNE',
                                  state='VIC', postcode='3000', tailgate=False, preselect_sku=False,
-                                 lines=[line])
+                                 lines=[line], residential_fee=residential_fee)
         return {result.carrier: result for result in FreightCalculatorService().calculate(request)}
+
+    def test_own_profile_is_quoted_only_while_assigned(self):
+        before = self.quote(751)
+        self.assertIn('TEAMEX', before)
+        profiles = ClientCarrierConfig.objects.filter(carrier_service__carrier__code='TEAMEX')
+        profiles.update(active=False)
+        self.assertEqual(self.quote(751), before)
+        self.customer.carrier_profile_assignments.filter(carrier_service__carrier__code='TEAMEX').delete()
+        self.assertEqual(self.quote(751), {'TFMX': before['TFMX']})
 
     def test_carrier_quotes_on_previously_dropped_weights(self):
         for code, weights in (('TEAMEX', (751, 1501, 3001)), ('TFMX', (251, 751, 1501, 3001, 5000, 6000))):
             for weight in weights:
                 with self.subTest(carrier=code, weight=weight):
                     self.assertIn(code, self.quote(weight))
+
+    def test_residential_fee_is_added_after_fuel_and_margin_only_when_selected(self):
+        Carrier.objects.filter(code='TFMX').update(residential_fee=Decimal('30.00'))
+        ClientCarrierConfig.objects.filter(carrier_service__carrier__code='TFMX').update(
+            fuel_levy=Decimal('0.15'), uprate=Decimal('0.10'),
+        )
+
+        base = self.quote(251)
+        residential = self.quote(251, residential_fee=True)
+
+        self.assertEqual(residential['TFMX'].estimate_ex_gst - base['TFMX'].estimate_ex_gst, Decimal('30.00'))
+        self.assertEqual(residential['TFMX'].details['residential_fee'], '30.00')
+        self.assertEqual(residential['TFMX'].details['fuel'], base['TFMX'].details['fuel'])
+        self.assertEqual(residential['TEAMEX'], base['TEAMEX'])
+        self.assertEqual(self.quote(251, residential_fee=False), base)
 
     def test_recovered_weight_uses_the_rate_of_its_band(self):
         self.assertEqual(self.quote(751)['TEAMEX'].estimate_ex_gst, Decimal('675.90'))

@@ -1,0 +1,78 @@
+--- a/app/apps/imports/services/ratecard_walk.py
++++ b/app/apps/imports/services/ratecard_walk.py
+@@ -84,6 +84,7 @@
+     minimum: Decimal
+     cubic: Decimal
+     each: Decimal = Decimal('1')
++    card_status: str = ''
+ 
+ 
+ @dataclass(frozen=True)
+@@ -140,6 +141,7 @@
+             to_value=item['to_value'], greater=item['greater'], upto=item['upto'],
+             unit=item['unit'], rate=item['rate'], basic=item['basic_charge'],
+             minimum=item['min_charge'], cubic=item['cubic'], each=item['each'],
++            card_status=(item.get('rcst') or '').strip().upper(),
+         ))
+     for lines_of_card in cards.values():
+         lines_of_card.sort(key=lambda line: (line.break_no, line.item_no, line.source_row))
+@@ -201,7 +203,7 @@
+     return (YES, caveat) if condition else (NO, '')
+ 
+ 
+-def _evaluate(line, case, factor):
++def _evaluate(line, case, factor, *, running_price=None):
+     """Return (outcome, reason). The reason on YES is a caveat on the result."""
+     expression = line.filter_field
+     key = expression.lower()
+@@ -212,6 +214,10 @@
+     if key == 'price':
+         if line.upto == 0 or line.upto >= OPEN_LIMIT:
+             return YES, ''
++        if running_price is not None:
++            if _between(line, running_price):
++                return YES, ''
++            return NO, 'PRICE_OUTSIDE_BREAK'
+         return PENDING, 'PRICE_LIMIT_UNCONFIRMED'
+     if key == 'weight':
+         if not factor:
+@@ -319,6 +325,21 @@
+         self.zone_card_seen = False
+         self.freight_blocked = False
+ 
++    def evaluate(self, line, factor):
++        # A cancelled levy card has no effect regardless of the destination zone type.
++        if self.case.carrier == 'TEAMEX' and line.run_rate == 1524:
++            levy = self.sources.cards.get(line.run_rate)
++            if levy and all(item.card_status == 'X' for item in levy):
++                return NO, 'CARD_CANCELLED'
++
++        running_price = None
++        # These TFMX breaks use the accumulated amount at this point in the chain.
++        if (self.case.carrier == 'TFMX' and line.master in {1407, 1412}
++                and line.run_rate == 1466 and line.filter_field.lower() == 'price'
++                and self.freight and not (self.pending or self.caveats or self.fuel_lines)):
++            running_price = sum(item['amount'] for item in self.freight + self.extras)
++        return _evaluate(line, self.case, factor, running_price=running_price)
++
+     def hold(self, line, reason, card=None, *, audit_row=None):
+         item = {**(_reference(line) if line else {}), 'reason': reason}
+         if card is not None:
+@@ -380,7 +401,7 @@
+             inherited = line.cubic or factor
+             if _is_zone_line(line) and not line.run_rate:
+                 run.zone_card_seen = True
+-            outcome, reason = _evaluate(line, run.case, inherited)
++            outcome, reason = run.evaluate(line, inherited)
+             audit_row = None
+             if run.audit is not None:
+                 audit_row = {
+@@ -395,6 +416,8 @@
+                     }[outcome],
+                     'reason': reason,
+                 }
++                if reason in {'CARD_CANCELLED', 'PRICE_OUTSIDE_BREAK'}:
++                    audit_row['amount'] = Decimal('0')
+                 run.audit.append(audit_row)
+             if outcome == NO:
+                 continue

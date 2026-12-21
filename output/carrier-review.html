@@ -1,0 +1,1634 @@
+<!DOCTYPE html>
+
+<html lang="en-us" dir="ltr">
+<head><base href="http://localhost:8018/">
+<title>Select carrier to change | Django site admin v1.8.37</title>
+<link rel="stylesheet" href="/static/admin/css/base.css">
+
+  <link rel="stylesheet" href="/static/admin/css/dark_mode.css">
+  <script src="/static/admin/js/theme.js"></script>
+
+
+  <link rel="stylesheet" href="/static/admin/css/nav_sidebar.css">
+  <script src="/static/admin/js/nav_sidebar.js" defer></script>
+
+
+  
+  
+  
+  <link rel="stylesheet" href="/static/css/admin_version.css">
+  <link rel="stylesheet" href="/static/css/admin_interface.css">
+  <script id="admin-interface-preferences" type="application/json">{"enter_moves_to_next_field": true, "enabled": true, "minutes": 5}</script>
+  <script id="admin-autosave-snapshot" type="application/json">""</script>
+  <script src="/static/js/admin_interface.js" defer></script>
+  <script src="/static/js/credentials.js" defer></script>
+
+  <link rel="stylesheet" href="/static/admin/css/changelists.css">
+  
+  
+    <script>
+'use strict';
+{
+  const globals = this;
+  const django = globals.django || (globals.django = {});
+
+  
+  django.pluralidx = function(count) { return (count == 1) ? 0 : 1; };
+  
+
+  /* gettext library */
+
+  django.catalog = django.catalog || {};
+  
+
+  if (!django.jsi18n_initialized) {
+    django.gettext = function(msgid) {
+      const value = django.catalog[msgid];
+      if (typeof value === 'undefined') {
+        return msgid;
+      } else {
+        return (typeof value === 'string') ? value : value[0];
+      }
+    };
+
+    django.ngettext = function(singular, plural, count) {
+      const value = django.catalog[singular];
+      if (typeof value === 'undefined') {
+        return (count == 1) ? singular : plural;
+      } else {
+        return value.constructor === Array ? value[django.pluralidx(count)] : value;
+      }
+    };
+
+    django.gettext_noop = function(msgid) { return msgid; };
+
+    django.pgettext = function(context, msgid) {
+      let value = django.gettext(context + '\x04' + msgid);
+      if (value.includes('\x04')) {
+        value = msgid;
+      }
+      return value;
+    };
+
+    django.npgettext = function(context, singular, plural, count) {
+      let value = django.ngettext(context + '\x04' + singular, context + '\x04' + plural, count);
+      if (value.includes('\x04')) {
+        value = django.ngettext(singular, plural, count);
+      }
+      return value;
+    };
+
+    django.interpolate = function(fmt, obj, named) {
+      if (named) {
+        return fmt.replace(/%\(\w+\)s/g, function(match){return String(obj[match.slice(2,-2)])});
+      } else {
+        return fmt.replace(/%s/g, function(match){return String(obj.shift())});
+      }
+    };
+
+
+    /* formatting library */
+
+    django.formats = {
+    "DATETIME_FORMAT": "N j, Y, P",
+    "DATETIME_INPUT_FORMATS": [
+      "%Y-%m-%d %H:%M:%S",
+      "%Y-%m-%d %H:%M:%S.%f",
+      "%Y-%m-%d %H:%M",
+      "%m/%d/%Y %H:%M:%S",
+      "%m/%d/%Y %H:%M:%S.%f",
+      "%m/%d/%Y %H:%M",
+      "%m/%d/%y %H:%M:%S",
+      "%m/%d/%y %H:%M:%S.%f",
+      "%m/%d/%y %H:%M",
+      "%Y-%m-%d"
+    ],
+    "DATE_FORMAT": "N j, Y",
+    "DATE_INPUT_FORMATS": [
+      "%Y-%m-%d",
+      "%m/%d/%Y",
+      "%m/%d/%y",
+      "%b %d %Y",
+      "%b %d, %Y",
+      "%d %b %Y",
+      "%d %b, %Y",
+      "%B %d %Y",
+      "%B %d, %Y",
+      "%d %B %Y",
+      "%d %B, %Y"
+    ],
+    "DECIMAL_SEPARATOR": ".",
+    "FIRST_DAY_OF_WEEK": 0,
+    "MONTH_DAY_FORMAT": "F j",
+    "NUMBER_GROUPING": 3,
+    "SHORT_DATETIME_FORMAT": "m/d/Y P",
+    "SHORT_DATE_FORMAT": "m/d/Y",
+    "THOUSAND_SEPARATOR": ",",
+    "TIME_FORMAT": "P",
+    "TIME_INPUT_FORMATS": [
+      "%H:%M:%S",
+      "%H:%M:%S.%f",
+      "%H:%M"
+    ],
+    "YEAR_MONTH_FORMAT": "F Y"
+  };
+
+    django.get_format = function(format_type) {
+      const value = django.formats[format_type];
+      if (typeof value === 'undefined') {
+        return format_type;
+      } else {
+        return value;
+      }
+    };
+
+    /* add to global namespace */
+    globals.pluralidx = django.pluralidx;
+    globals.gettext = django.gettext;
+    globals.ngettext = django.ngettext;
+    globals.gettext_noop = django.gettext_noop;
+    globals.pgettext = django.pgettext;
+    globals.npgettext = django.npgettext;
+    globals.interpolate = django.interpolate;
+    globals.get_format = django.get_format;
+
+    django.jsi18n_initialized = true;
+  }
+};
+
+</script>
+  
+  
+  
+
+  <style>
+    #result_list { border-collapse: separate; border-spacing: 0 .5rem; }
+    #result_list .carrier-main > th, #result_list .carrier-main > td { border-top: 1px solid var(--border-color); border-bottom: 1px solid var(--border-color); }
+    #result_list .carrier-main > :first-child { border-left: 1px solid var(--border-color); border-radius: 6px 0 0 6px; }
+    #result_list .carrier-main > :last-child { border-right: 1px solid var(--border-color); border-radius: 0 6px 6px 0; }
+    #result_list .carrier-field { width: 100%; min-width: 0; padding: 4px 6px; box-sizing: border-box; }
+    #result_list .carrier-group > tr { background: var(--body-bg); }
+    #result_list .carrier-group:nth-of-type(odd) > tr { background: var(--darkened-bg); }
+    #result_list .carrier-group th, #result_list .carrier-group td { padding: 10px; vertical-align: middle; }
+    #result_list .carrier-identity { width: 42%; }
+    #result_list .carrier-identity label { display: block; margin: 3px 0; color: var(--body-quiet-color); font-size: .85em; font-weight: normal; }
+    #result_list .carrier-code { max-width: 13rem; }
+    #result_list .carrier-heading { display: flex; gap: 1rem; align-items: center; }
+    #result_list .carrier-heading > span { padding: 8px 0; }
+    #result_list .carrier-services { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .6rem 1rem; }
+    #result_list .carrier-service { min-width: 8rem; }
+    #result_list .carrier-service-toggle { display: flex; align-items: center; gap: .4rem; white-space: nowrap; }
+    #result_list .carrier-service-toggle input { margin: 0; }
+    #result_list .carrier-service details { margin: .3rem 0 0 1.25rem; }
+    #result_list .carrier-service summary { cursor: pointer; color: var(--link-fg); font-size: .85em; }
+    #result_list .carrier-service details label { display: block; margin-top: .4rem; }
+    #result_list .carrier-service details[open] { max-width: 16rem; }
+    #result_list .carrier-add { display: block; margin-top: .6rem; }
+    #result_list .carrier-row-button { padding: 3px 7px; border: 1px solid var(--border-color); border-radius: 4px; background: var(--body-bg); color: var(--link-fg); cursor: pointer; }
+    #result_list .carrier-active { text-align: center; width: 5rem; }
+    @media (max-width: 767px) {
+      #changelist #toolbar form > div { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+      #changelist #toolbar #searchbar { flex: 1; width: 0; min-width: 4rem; }
+      #changelist #toolbar { box-sizing: border-box; }
+
+      #result_list, #result_list .carrier-group, #result_list .carrier-main { display: block; width: 100%; }
+      #result_list thead { display: none; }
+      #result_list .carrier-main { display: flex; flex-wrap: wrap; box-sizing: border-box; border: 1px solid var(--border-color); border-radius: 6px; margin-bottom: .5rem; }
+      #result_list .carrier-main > th, #result_list .carrier-main > td { border: 0; border-radius: 0; }
+      #result_list .carrier-identity { width: auto; flex: 1 1 65%; box-sizing: border-box; }
+      #result_list .carrier-services-cell { flex: 1 1 100%; order: 3; box-sizing: border-box; }
+      #result_list .carrier-services-cell::before { content: 'Services'; display: block; font-weight: bold; margin-bottom: .6rem; }
+      #result_list .carrier-active { width: auto; }
+      #result_list .carrier-active::before { content: 'Active'; display: block; margin-bottom: .5rem; }
+      #result_list .action-checkbox { width: auto; }
+    }
+    .carrier-save { margin: .75rem 0; }
+  </style>
+
+
+
+
+<script src="/static/admin/js/vendor/jquery/jquery.js"></script>
+<script src="/static/admin/js/jquery.init.js"></script>
+<script src="/static/admin/js/core.js"></script>
+<script src="/static/admin/js/admin/RelatedObjectLookups.js"></script>
+<script src="/static/admin/js/actions.js"></script>
+<script src="/static/admin/js/urlify.js"></script>
+<script src="/static/admin/js/prepopulate.js"></script>
+<script src="/static/admin/js/vendor/xregexp/xregexp.js"></script>
+<script src="/static/admin/js/filters.js" defer></script>
+
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="/static/admin/css/responsive.css">
+    
+
+<meta name="robots" content="NONE,NOARCHIVE">
+</head>
+
+<body class=" app-carriers model-carrier change-list"
+  data-admin-utc-offset="37800">
+<a href="#content-start" class="skip-to-content-link">Skip to main content</a>
+<!-- Container -->
+<div id="container">
+
+    
+    <!-- Header -->
+    
+      <header id="header">
+        <div id="branding">
+        
+  <div id="site-name">
+    <a href="/admin/">Django administration</a>
+    <span class="admin-version" aria-label="Software version v1.8.37">
+      v1.8.37
+    </span>
+  </div>
+
+        </div>
+        
+        
+        <div id="user-tools">
+            
+                Welcome,
+                <strong>SUPER</strong>.
+            
+            
+                
+                    <a href="/">View site</a> /
+                
+                
+                    
+                    
+                
+                
+                <a href="/admin/password_change/">Change password</a> /
+                
+                <form id="logout-form" method="post" action="/admin/logout/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="VRyYEgBWn9VliZspFfRtw9DwSCxG9hZAglhEKBm3IfVDR8fdOstxSiMGyKceJE5x">
+                    <button type="submit">Log out</button>
+                </form>
+                
+<button class="theme-toggle">
+  <span class="visually-hidden theme-label-when-auto">Toggle theme (current theme: auto)</span>
+  <span class="visually-hidden theme-label-when-light">Toggle theme (current theme: light)</span>
+  <span class="visually-hidden theme-label-when-dark">Toggle theme (current theme: dark)</span>
+  <svg aria-hidden="true" class="theme-icon-when-auto">
+    <use xlink:href="#icon-auto" />
+  </svg>
+  <svg aria-hidden="true" class="theme-icon-when-dark">
+    <use xlink:href="#icon-moon" />
+  </svg>
+  <svg aria-hidden="true" class="theme-icon-when-light">
+    <use xlink:href="#icon-sun" />
+  </svg>
+</button>
+
+            
+        </div>
+        
+        
+        
+      </header>
+    
+    <!-- END Header -->
+    
+      <nav aria-label="Breadcrumbs">
+        
+<div class="breadcrumbs">
+<a href="/admin/">Home</a>
+&rsaquo; <a href="/admin/carriers/">Carriers</a>
+&rsaquo; Carriers
+</div>
+
+      </nav>
+    
+    
+
+    <div class="main" id="main">
+      
+        
+          
+<button class="sticky toggle-nav-sidebar" id="toggle-nav-sidebar" aria-label="Toggle navigation"></button>
+<nav class="sticky" id="nav-sidebar" aria-label="Sidebar">
+  <input type="search" id="nav-filter"
+         placeholder="Start typing to filter…"
+         aria-label="Filter navigation items">
+  
+
+
+  
+    <div class="app-audit module">
+      <table>
+        <caption>
+          <a href="/admin/audit/" class="section" title="Models in the Audit application">Audit</a>
+        </caption>
+        
+          
+            <tr class="model-auditevent">
+              <th scope="row" id="audit-auditevent">
+                
+                  <a href="/admin/audit/auditevent/">System audit</a>
+                
+              </th>
+
+              
+                <td></td>
+              
+
+              
+            </tr>
+          
+        
+          
+            <tr class="model-useractivity">
+              <th scope="row" id="audit-useractivity">
+                
+                  <a href="/admin/audit/useractivity/">User activity</a>
+                
+              </th>
+
+              
+                <td></td>
+              
+
+              
+            </tr>
+          
+        
+      </table>
+    </div>
+  
+    <div class="app-authentication_gateway module">
+      <table>
+        <caption>
+          <a href="/admin/authentication_gateway/" class="section" title="Models in the Authentication and access application">Authentication and access</a>
+        </caption>
+        
+          
+            <tr class="model-interfacesettings">
+              <th scope="row" id="authentication_gateway-interfacesettings">
+                
+                  <a href="/admin/authentication_gateway/interfacesettings/1/change/">Interface settings</a>
+                
+              </th>
+
+              
+                <td></td>
+              
+
+              
+            </tr>
+          
+        
+      </table>
+    </div>
+  
+    <div class="app-auth module">
+      <table>
+        <caption>
+          <a href="/admin/auth/" class="section" title="Models in the Authentication and Authorization application">Authentication and Authorization</a>
+        </caption>
+        
+          
+            <tr class="model-group">
+              <th scope="row" id="auth-group">
+                
+                  <a href="/admin/auth/group/">Groups</a>
+                
+              </th>
+
+              
+                <td><a href="/admin/auth/group/add/" class="addlink" aria-describedby="auth-group">Add</a></td>
+              
+
+              
+            </tr>
+          
+        
+          
+            <tr class="model-user">
+              <th scope="row" id="auth-user">
+                
+                  <a href="/admin/auth/user/">Users</a>
+                
+              </th>
+
+              
+                <td><a href="/admin/auth/user/add/" class="addlink" aria-describedby="auth-user">Add</a></td>
+              
+
+              
+            </tr>
+          
+        
+      </table>
+    </div>
+  
+    <div class="app-carriers module current-app">
+      <table>
+        <caption>
+          <a href="/admin/carriers/" class="section" title="Models in the Carriers application">Carriers</a>
+        </caption>
+        
+          
+            <tr class="model-carrier current-model">
+              <th scope="row" id="carriers-carrier">
+                
+                  <a href="/admin/carriers/carrier/" aria-current="page">Carriers</a>
+                
+              </th>
+
+              
+                <td><a href="/admin/carriers/carrier/add/" class="addlink" aria-describedby="carriers-carrier">Add</a></td>
+              
+
+              
+            </tr>
+          
+        
+          
+            <tr class="model-clientcarrierconfig">
+              <th scope="row" id="carriers-clientcarrierconfig">
+                
+                  <a href="/admin/carriers/clientcarrierconfig/">Client carrier configs</a>
+                
+              </th>
+
+              
+                <td><a href="/admin/carriers/clientcarrierconfig/add/" class="addlink" aria-describedby="carriers-clientcarrierconfig">Add</a></td>
+              
+
+              
+            </tr>
+          
+        
+      </table>
+    </div>
+  
+    <div class="app-clients module">
+      <table>
+        <caption>
+          <a href="/admin/clients/" class="section" title="Models in the Customers application">Customers</a>
+        </caption>
+        
+          
+            <tr class="model-commercialcustomer">
+              <th scope="row" id="clients-commercialcustomer">
+                
+                  <a href="/admin/clients/commercialcustomer/">Commercial Customers</a>
+                
+              </th>
+
+              
+                <td><a href="/admin/clients/commercialcustomer/add/" class="addlink" aria-describedby="clients-commercialcustomer">Add</a></td>
+              
+
+              
+            </tr>
+          
+        
+          
+            <tr class="model-customer">
+              <th scope="row" id="clients-customer">
+                
+                  <a href="/admin/clients/customer/">Customers</a>
+                
+              </th>
+
+              
+                <td></td>
+              
+
+              
+            </tr>
+          
+        
+          
+            <tr class="model-client">
+              <th scope="row" id="clients-client">
+                
+                  <a href="/admin/clients/client/">Freight Accounts</a>
+                
+              </th>
+
+              
+                <td><a href="/admin/clients/client/add/" class="addlink" aria-describedby="clients-client">Add</a></td>
+              
+
+              
+            </tr>
+          
+        
+          
+            <tr class="model-freightcalculator">
+              <th scope="row" id="clients-freightcalculator">
+                
+                  <a href="/admin/clients/freightcalculator/">Freight calculators</a>
+                
+              </th>
+
+              
+                <td><a href="/admin/clients/freightcalculator/add/" class="addlink" aria-describedby="clients-freightcalculator">Add</a></td>
+              
+
+              
+            </tr>
+          
+        
+      </table>
+    </div>
+  
+    <div class="app-imports module">
+      <table>
+        <caption>
+          <a href="/admin/imports/" class="section" title="Models in the Imports application">Imports</a>
+        </caption>
+        
+          
+            <tr class="model-ftpimportschedule">
+              <th scope="row" id="imports-ftpimportschedule">
+                
+                  <a href="/admin/imports/ftpimportschedule/">Import Centre</a>
+                
+              </th>
+
+              
+                <td></td>
+              
+
+              
+            </tr>
+          
+        
+      </table>
+    </div>
+  
+    <div class="app-locations module">
+      <table>
+        <caption>
+          <a href="/admin/locations/" class="section" title="Models in the Locations application">Locations</a>
+        </caption>
+        
+          
+            <tr class="model-freightzone">
+              <th scope="row" id="locations-freightzone">
+                
+                  <a href="/admin/rates/freightzone/">Freight zones</a>
+                
+              </th>
+
+              
+                <td><a href="/admin/rates/freightzone/add/" class="addlink" aria-describedby="locations-freightzone">Add</a></td>
+              
+
+              
+            </tr>
+          
+        
+          
+            <tr class="model-fromaddress">
+              <th scope="row" id="locations-fromaddress">
+                
+                  <a href="/admin/locations/fromaddress/">From addresss</a>
+                
+              </th>
+
+              
+                <td><a href="/admin/locations/fromaddress/add/" class="addlink" aria-describedby="locations-fromaddress">Add</a></td>
+              
+
+              
+            </tr>
+          
+        
+          
+            <tr class="model-suburb">
+              <th scope="row" id="locations-suburb">
+                
+                  <a href="/admin/locations/suburb/">Suburbs</a>
+                
+              </th>
+
+              
+                <td><a href="/admin/locations/suburb/add/" class="addlink" aria-describedby="locations-suburb">Add</a></td>
+              
+
+              
+            </tr>
+          
+        
+      </table>
+    </div>
+  
+    <div class="app-products module">
+      <table>
+        <caption>
+          <a href="/admin/products/" class="section" title="Models in the Products application">Products</a>
+        </caption>
+        
+          
+            <tr class="model-product">
+              <th scope="row" id="products-product">
+                
+                  <a href="/admin/products/product/">Products</a>
+                
+              </th>
+
+              
+                <td><a href="/admin/products/product/add/" class="addlink" aria-describedby="products-product">Add</a></td>
+              
+
+              
+            </tr>
+          
+        
+      </table>
+    </div>
+  
+    <div class="app-rates module">
+      <table>
+        <caption>
+          <a href="/admin/rates/" class="section" title="Models in the Rates application">Rates</a>
+        </caption>
+        
+          
+            <tr class="model-carrieroverlengthbreak">
+              <th scope="row" id="rates-carrieroverlengthbreak">
+                
+                  <a href="/admin/rates/carrieroverlengthbreak/">Carrier overlength breaks</a>
+                
+              </th>
+
+              
+                <td><a href="/admin/rates/carrieroverlengthbreak/add/" class="addlink" aria-describedby="rates-carrieroverlengthbreak">Add</a></td>
+              
+
+              
+            </tr>
+          
+        
+          
+            <tr class="model-carriertailgatecharge">
+              <th scope="row" id="rates-carriertailgatecharge">
+                
+                  <a href="/admin/rates/carriertailgatecharge/">Carrier tailgate charges</a>
+                
+              </th>
+
+              
+                <td><a href="/admin/rates/carriertailgatecharge/add/" class="addlink" aria-describedby="rates-carriertailgatecharge">Add</a></td>
+              
+
+              
+            </tr>
+          
+        
+      </table>
+    </div>
+  
+    <div class="app-saved_estimates module">
+      <table>
+        <caption>
+          <a href="/admin/saved_estimates/" class="section" title="Models in the Saved estimates application">Saved estimates</a>
+        </caption>
+        
+          
+            <tr class="model-savedestimate">
+              <th scope="row" id="saved_estimates-savedestimate">
+                
+                  <a href="/admin/saved_estimates/savedestimate/">Saved estimates</a>
+                
+              </th>
+
+              
+                <td></td>
+              
+
+              
+            </tr>
+          
+        
+      </table>
+    </div>
+  
+
+
+</nav>
+
+        
+      
+      <main id="content-start" class="content" tabindex="-1">
+        
+          
+        
+        <!-- Content -->
+        <div id="content" class="">
+          
+          <h1>Select carrier to change</h1>
+          
+          
+  <div id="content-main">
+    
+        <ul class="object-tools">
+          
+  
+    <li><a href="/admin/carriers/clientcarrierconfig/">Client carrier configs</a></li>
+  
+  
+            
+
+
+  
+  <li>
+    
+    <a href="/admin/carriers/carrier/add/" class="addlink">
+      Add carrier
+    </a>
+  </li>
+  
+
+
+          
+
+        </ul>
+    
+    
+    <div class="module" id="changelist">
+      <div class="changelist-form-container">
+        
+
+<div id="toolbar"><form id="changelist-search" method="get" role="search">
+<div><!-- DIV needed for valid HTML -->
+<label for="searchbar"><img src="/static/admin/img/search.svg" alt="Search"></label>
+<input type="text" size="40" name="q" value="" id="searchbar">
+<input type="submit" value="Search">
+
+
+</div>
+
+</form></div>
+
+
+        
+
+        <form id="changelist-form" method="post" novalidate><input type="hidden" name="csrfmiddlewaretoken" value="VRyYEgBWn9VliZspFfRtw9DwSCxG9hZAglhEKBm3IfVDR8fdOstxSiMGyKceJE5x">
+        
+
+        
+  
+<div class="actions">
+  
+    
+    <label>Action: <select name="action" required>
+  <option value="" selected>---------</option>
+
+  <option value="delete_selected">Delete selected carriers</option>
+
+</select></label><input type="hidden" name="select_across" value="0" class="select-across">
+    
+    
+    <button type="submit" class="button" title="Run the selected action" name="index" value="0">Go</button>
+    
+    
+    
+        <span class="action-counter" data-actions-icnt="10">0 of 10 selected</span>
+        
+    
+    
+  
+</div>
+
+  
+  
+  
+    <div class="results">
+      <table id="result_list">
+        <thead>
+          <tr>
+            
+              <th scope="col" class="action-checkbox-column">
+<div>
+  
+  <div class="text"><span><input type="checkbox" id="action-toggle" aria-label="Select all objects on this page for an action"></span></div>
+  <div class="clear"></div>
+</div>
+</th>
+            
+            <th scope="col"><div class="carrier-heading"><span>Carrier</span>
+<div>
+  
+    <div class="sortoptions">
+      <a class="sortremove" href="?o=" title="Remove from sorting"></a>
+      
+      <a href="?o=-1" class="toggle ascending" title="Toggle sorting"></a>
+    </div>
+  
+  <div class="text"><a href="?o=-1">code</a></div>
+  <div class="clear"></div>
+</div>
+
+<div>
+  
+  <div class="text"><a href="?o=2.1">name</a></div>
+  <div class="clear"></div>
+</div>
+</div></th>
+            <th scope="col"><div class="text"><span>Services</span></div></th>
+            <th scope="col" class="sortable column-active">
+<div>
+  
+  <div class="text"><a href="?o=3.1">active</a></div>
+  <div class="clear"></div>
+</div>
+</th>
+          </tr>
+        </thead>
+        
+          <tbody class="carrier-group">
+            <tr class="carrier-main">
+              <td class="action-checkbox"><input type="checkbox" name="_selected_action" value="5" class="action-select" aria-label="Select this object for an action - Cochranes Transport"></td>
+              <th scope="row" class="carrier-identity">
+                
+                  
+                  
+                  <div class="carrier-code"><label for="id_carrier-5-code">Code</label><input type="text" name="carrier-5-code" value="COCHRN" class="carrier-field" maxlength="40" required id="id_carrier-5-code"></div>
+                  
+                  <label for="id_carrier-5-name">Name</label><input type="text" name="carrier-5-name" value="Cochranes Transport" class="carrier-field" maxlength="150" id="id_carrier-5-name">
+                
+              </th>
+              <td class="carrier-services-cell">
+                <div class="carrier-services">
+                  
+<div class="carrier-service">
+  
+    <label class="carrier-service-toggle" for="id_service-5-active">
+      <input type="checkbox" name="service-5-active" id="id_service-5-active" checked>
+      <span data-service-label>ROAD</span>
+      <span class="visually-hidden"> — Service active (COCHRN)</span>
+    </label>
+    
+    <details >
+      <summary>Edit<span class="visually-hidden"> service ROAD (COCHRN)</span></summary>
+      
+      
+      <label for="id_service-5-service_code">Service code</label><input type="text" name="service-5-service_code" value="ROAD" class="carrier-field" maxlength="40" required id="id_service-5-service_code">
+      
+      <label for="id_service-5-service_name">Service name</label><input type="text" name="service-5-service_name" value="ROAD" class="carrier-field" maxlength="150" id="id_service-5-service_name">
+      
+    </details>
+  
+</div>
+
+                  <template>
+<div class="carrier-service">
+  
+    <label class="carrier-service-toggle" for="id_new-service-5-__index__-active">
+      <input type="checkbox" name="new-service-5-__index__-active" id="id_new-service-5-__index__-active" checked>
+      <span data-service-label>New service</span>
+      <span class="visually-hidden"> — Service active (COCHRN)</span>
+    </label>
+    
+    <details open>
+      <summary>Edit<span class="visually-hidden"> service None (COCHRN)</span></summary>
+      
+      
+      <label for="id_new-service-5-__index__-service_code">Service code</label><input type="text" name="new-service-5-__index__-service_code" class="carrier-field" maxlength="40" id="id_new-service-5-__index__-service_code">
+      
+      <label for="id_new-service-5-__index__-service_name">Service name</label><input type="text" name="new-service-5-__index__-service_name" class="carrier-field" maxlength="150" id="id_new-service-5-__index__-service_name">
+      <button type="button" class="carrier-row-button" data-cancel-service>Cancel</button>
+    </details>
+  
+</div>
+</template>
+                </div>
+                <button type="button" class="carrier-row-button carrier-add" data-add-service aria-label="Add service for COCHRN">+ Add service</button>
+              </td>
+              <td class="carrier-active">
+                
+                  
+                  <label class="visually-hidden" for="id_carrier-5-active">Carrier active (COCHRN)</label><input type="checkbox" name="carrier-5-active" id="id_carrier-5-active" checked>
+                
+              </td>
+            </tr>
+          </tbody>
+        
+          <tbody class="carrier-group">
+            <tr class="carrier-main">
+              <td class="action-checkbox"><input type="checkbox" name="_selected_action" value="8" class="action-select" aria-label="Select this object for an action - Customer Collections"></td>
+              <th scope="row" class="carrier-identity">
+                
+                  
+                  
+                  <div class="carrier-code"><label for="id_carrier-8-code">Code</label><input type="text" name="carrier-8-code" value="CUST" class="carrier-field" maxlength="40" required id="id_carrier-8-code"></div>
+                  
+                  <label for="id_carrier-8-name">Name</label><input type="text" name="carrier-8-name" value="Customer Collections" class="carrier-field" maxlength="150" id="id_carrier-8-name">
+                
+              </th>
+              <td class="carrier-services-cell">
+                <div class="carrier-services">
+                  
+<div class="carrier-service">
+  
+    <label class="carrier-service-toggle" for="id_service-9-active">
+      <input type="checkbox" name="service-9-active" id="id_service-9-active" checked>
+      <span data-service-label>COLLECT</span>
+      <span class="visually-hidden"> — Service active (CUST)</span>
+    </label>
+    
+    <details >
+      <summary>Edit<span class="visually-hidden"> service COLLECT (CUST)</span></summary>
+      
+      
+      <label for="id_service-9-service_code">Service code</label><input type="text" name="service-9-service_code" value="COLLECT" class="carrier-field" maxlength="40" required id="id_service-9-service_code">
+      
+      <label for="id_service-9-service_name">Service name</label><input type="text" name="service-9-service_name" value="COLLECT" class="carrier-field" maxlength="150" id="id_service-9-service_name">
+      
+    </details>
+  
+</div>
+
+                  <template>
+<div class="carrier-service">
+  
+    <label class="carrier-service-toggle" for="id_new-service-8-__index__-active">
+      <input type="checkbox" name="new-service-8-__index__-active" id="id_new-service-8-__index__-active" checked>
+      <span data-service-label>New service</span>
+      <span class="visually-hidden"> — Service active (CUST)</span>
+    </label>
+    
+    <details open>
+      <summary>Edit<span class="visually-hidden"> service None (CUST)</span></summary>
+      
+      
+      <label for="id_new-service-8-__index__-service_code">Service code</label><input type="text" name="new-service-8-__index__-service_code" class="carrier-field" maxlength="40" id="id_new-service-8-__index__-service_code">
+      
+      <label for="id_new-service-8-__index__-service_name">Service name</label><input type="text" name="new-service-8-__index__-service_name" class="carrier-field" maxlength="150" id="id_new-service-8-__index__-service_name">
+      <button type="button" class="carrier-row-button" data-cancel-service>Cancel</button>
+    </details>
+  
+</div>
+</template>
+                </div>
+                <button type="button" class="carrier-row-button carrier-add" data-add-service aria-label="Add service for CUST">+ Add service</button>
+              </td>
+              <td class="carrier-active">
+                
+                  
+                  <label class="visually-hidden" for="id_carrier-8-active">Carrier active (CUST)</label><input type="checkbox" name="carrier-8-active" id="id_carrier-8-active" checked>
+                
+              </td>
+            </tr>
+          </tbody>
+        
+          <tbody class="carrier-group">
+            <tr class="carrier-main">
+              <td class="action-checkbox"><input type="checkbox" name="_selected_action" value="10" class="action-select" aria-label="Select this object for an action - Team Global IPEC"></td>
+              <th scope="row" class="carrier-identity">
+                
+                  
+                  
+                  <div class="carrier-code"><label for="id_carrier-10-code">Code</label><input type="text" name="carrier-10-code" value="IPEC" class="carrier-field" maxlength="40" required id="id_carrier-10-code"></div>
+                  
+                  <label for="id_carrier-10-name">Name</label><input type="text" name="carrier-10-name" value="Team Global IPEC" class="carrier-field" maxlength="150" id="id_carrier-10-name">
+                
+              </th>
+              <td class="carrier-services-cell">
+                <div class="carrier-services">
+                  
+<div class="carrier-service">
+  
+    <label class="carrier-service-toggle" for="id_service-11-active">
+      <input type="checkbox" name="service-11-active" id="id_service-11-active" checked>
+      <span data-service-label>ROAD</span>
+      <span class="visually-hidden"> — Service active (IPEC)</span>
+    </label>
+    
+    <details >
+      <summary>Edit<span class="visually-hidden"> service ROAD (IPEC)</span></summary>
+      
+      
+      <label for="id_service-11-service_code">Service code</label><input type="text" name="service-11-service_code" value="ROAD" class="carrier-field" maxlength="40" required id="id_service-11-service_code">
+      
+      <label for="id_service-11-service_name">Service name</label><input type="text" name="service-11-service_name" value="ROAD" class="carrier-field" maxlength="150" id="id_service-11-service_name">
+      
+    </details>
+  
+</div>
+
+                  <template>
+<div class="carrier-service">
+  
+    <label class="carrier-service-toggle" for="id_new-service-10-__index__-active">
+      <input type="checkbox" name="new-service-10-__index__-active" id="id_new-service-10-__index__-active" checked>
+      <span data-service-label>New service</span>
+      <span class="visually-hidden"> — Service active (IPEC)</span>
+    </label>
+    
+    <details open>
+      <summary>Edit<span class="visually-hidden"> service None (IPEC)</span></summary>
+      
+      
+      <label for="id_new-service-10-__index__-service_code">Service code</label><input type="text" name="new-service-10-__index__-service_code" class="carrier-field" maxlength="40" id="id_new-service-10-__index__-service_code">
+      
+      <label for="id_new-service-10-__index__-service_name">Service name</label><input type="text" name="new-service-10-__index__-service_name" class="carrier-field" maxlength="150" id="id_new-service-10-__index__-service_name">
+      <button type="button" class="carrier-row-button" data-cancel-service>Cancel</button>
+    </details>
+  
+</div>
+</template>
+                </div>
+                <button type="button" class="carrier-row-button carrier-add" data-add-service aria-label="Add service for IPEC">+ Add service</button>
+              </td>
+              <td class="carrier-active">
+                
+                  
+                  <label class="visually-hidden" for="id_carrier-10-active">Carrier active (IPEC)</label><input type="checkbox" name="carrier-10-active" id="id_carrier-10-active" checked>
+                
+              </td>
+            </tr>
+          </tbody>
+        
+          <tbody class="carrier-group">
+            <tr class="carrier-main">
+              <td class="action-checkbox"><input type="checkbox" name="_selected_action" value="2" class="action-select" aria-label="Select this object for an action - Kangaroo Transport Industries"></td>
+              <th scope="row" class="carrier-identity">
+                
+                  
+                  
+                  <div class="carrier-code"><label for="id_carrier-2-code">Code</label><input type="text" name="carrier-2-code" value="KTI" class="carrier-field" maxlength="40" required id="id_carrier-2-code"></div>
+                  
+                  <label for="id_carrier-2-name">Name</label><input type="text" name="carrier-2-name" value="Kangaroo Transport Industries" class="carrier-field" maxlength="150" id="id_carrier-2-name">
+                
+              </th>
+              <td class="carrier-services-cell">
+                <div class="carrier-services">
+                  
+<div class="carrier-service">
+  
+    <label class="carrier-service-toggle" for="id_service-2-active">
+      <input type="checkbox" name="service-2-active" id="id_service-2-active" checked>
+      <span data-service-label>GENERAL</span>
+      <span class="visually-hidden"> — Service active (KTI)</span>
+    </label>
+    
+    <details >
+      <summary>Edit<span class="visually-hidden"> service GENERAL (KTI)</span></summary>
+      
+      
+      <label for="id_service-2-service_code">Service code</label><input type="text" name="service-2-service_code" value="GENERAL" class="carrier-field" maxlength="40" required id="id_service-2-service_code">
+      
+      <label for="id_service-2-service_name">Service name</label><input type="text" name="service-2-service_name" value="GENERAL" class="carrier-field" maxlength="150" id="id_service-2-service_name">
+      
+    </details>
+  
+</div>
+
+                  <template>
+<div class="carrier-service">
+  
+    <label class="carrier-service-toggle" for="id_new-service-2-__index__-active">
+      <input type="checkbox" name="new-service-2-__index__-active" id="id_new-service-2-__index__-active" checked>
+      <span data-service-label>New service</span>
+      <span class="visually-hidden"> — Service active (KTI)</span>
+    </label>
+    
+    <details open>
+      <summary>Edit<span class="visually-hidden"> service None (KTI)</span></summary>
+      
+      
+      <label for="id_new-service-2-__index__-service_code">Service code</label><input type="text" name="new-service-2-__index__-service_code" class="carrier-field" maxlength="40" id="id_new-service-2-__index__-service_code">
+      
+      <label for="id_new-service-2-__index__-service_name">Service name</label><input type="text" name="new-service-2-__index__-service_name" class="carrier-field" maxlength="150" id="id_new-service-2-__index__-service_name">
+      <button type="button" class="carrier-row-button" data-cancel-service>Cancel</button>
+    </details>
+  
+</div>
+</template>
+                </div>
+                <button type="button" class="carrier-row-button carrier-add" data-add-service aria-label="Add service for KTI">+ Add service</button>
+              </td>
+              <td class="carrier-active">
+                
+                  
+                  <label class="visually-hidden" for="id_carrier-2-active">Carrier active (KTI)</label><input type="checkbox" name="carrier-2-active" id="id_carrier-2-active" checked>
+                
+              </td>
+            </tr>
+          </tbody>
+        
+          <tbody class="carrier-group">
+            <tr class="carrier-main">
+              <td class="action-checkbox"><input type="checkbox" name="_selected_action" value="7" class="action-select" aria-label="Select this object for an action - Machship IPEC"></td>
+              <th scope="row" class="carrier-identity">
+                
+                  
+                  
+                  <div class="carrier-code"><label for="id_carrier-7-code">Code</label><input type="text" name="carrier-7-code" value="MACHIPE" class="carrier-field" maxlength="40" required id="id_carrier-7-code"></div>
+                  
+                  <label for="id_carrier-7-name">Name</label><input type="text" name="carrier-7-name" value="Machship IPEC" class="carrier-field" maxlength="150" id="id_carrier-7-name">
+                
+              </th>
+              <td class="carrier-services-cell">
+                <div class="carrier-services">
+                  
+<div class="carrier-service">
+  
+    <label class="carrier-service-toggle" for="id_service-8-active">
+      <input type="checkbox" name="service-8-active" id="id_service-8-active" checked>
+      <span data-service-label>ROAD</span>
+      <span class="visually-hidden"> — Service active (MACHIPE)</span>
+    </label>
+    
+    <details >
+      <summary>Edit<span class="visually-hidden"> service ROAD (MACHIPE)</span></summary>
+      
+      
+      <label for="id_service-8-service_code">Service code</label><input type="text" name="service-8-service_code" value="ROAD" class="carrier-field" maxlength="40" required id="id_service-8-service_code">
+      
+      <label for="id_service-8-service_name">Service name</label><input type="text" name="service-8-service_name" value="ROAD" class="carrier-field" maxlength="150" id="id_service-8-service_name">
+      
+    </details>
+  
+</div>
+
+                  <template>
+<div class="carrier-service">
+  
+    <label class="carrier-service-toggle" for="id_new-service-7-__index__-active">
+      <input type="checkbox" name="new-service-7-__index__-active" id="id_new-service-7-__index__-active" checked>
+      <span data-service-label>New service</span>
+      <span class="visually-hidden"> — Service active (MACHIPE)</span>
+    </label>
+    
+    <details open>
+      <summary>Edit<span class="visually-hidden"> service None (MACHIPE)</span></summary>
+      
+      
+      <label for="id_new-service-7-__index__-service_code">Service code</label><input type="text" name="new-service-7-__index__-service_code" class="carrier-field" maxlength="40" id="id_new-service-7-__index__-service_code">
+      
+      <label for="id_new-service-7-__index__-service_name">Service name</label><input type="text" name="new-service-7-__index__-service_name" class="carrier-field" maxlength="150" id="id_new-service-7-__index__-service_name">
+      <button type="button" class="carrier-row-button" data-cancel-service>Cancel</button>
+    </details>
+  
+</div>
+</template>
+                </div>
+                <button type="button" class="carrier-row-button carrier-add" data-add-service aria-label="Add service for MACHIPE">+ Add service</button>
+              </td>
+              <td class="carrier-active">
+                
+                  
+                  <label class="visually-hidden" for="id_carrier-7-active">Carrier active (MACHIPE)</label><input type="checkbox" name="carrier-7-active" id="id_carrier-7-active" checked>
+                
+              </td>
+            </tr>
+          </tbody>
+        
+          <tbody class="carrier-group">
+            <tr class="carrier-main">
+              <td class="action-checkbox"><input type="checkbox" name="_selected_action" value="9" class="action-select" aria-label="Select this object for an action - Machship IPEC"></td>
+              <th scope="row" class="carrier-identity">
+                
+                  
+                  
+                  <div class="carrier-code"><label for="id_carrier-9-code">Code</label><input type="text" name="carrier-9-code" value="MIPEC" class="carrier-field" maxlength="40" required id="id_carrier-9-code"></div>
+                  
+                  <label for="id_carrier-9-name">Name</label><input type="text" name="carrier-9-name" value="Machship IPEC" class="carrier-field" maxlength="150" id="id_carrier-9-name">
+                
+              </th>
+              <td class="carrier-services-cell">
+                <div class="carrier-services">
+                  
+<div class="carrier-service">
+  
+    <label class="carrier-service-toggle" for="id_service-10-active">
+      <input type="checkbox" name="service-10-active" id="id_service-10-active" checked>
+      <span data-service-label>ROAD</span>
+      <span class="visually-hidden"> — Service active (MIPEC)</span>
+    </label>
+    
+    <details >
+      <summary>Edit<span class="visually-hidden"> service ROAD (MIPEC)</span></summary>
+      
+      
+      <label for="id_service-10-service_code">Service code</label><input type="text" name="service-10-service_code" value="ROAD" class="carrier-field" maxlength="40" required id="id_service-10-service_code">
+      
+      <label for="id_service-10-service_name">Service name</label><input type="text" name="service-10-service_name" value="ROAD" class="carrier-field" maxlength="150" id="id_service-10-service_name">
+      
+    </details>
+  
+</div>
+
+                  <template>
+<div class="carrier-service">
+  
+    <label class="carrier-service-toggle" for="id_new-service-9-__index__-active">
+      <input type="checkbox" name="new-service-9-__index__-active" id="id_new-service-9-__index__-active" checked>
+      <span data-service-label>New service</span>
+      <span class="visually-hidden"> — Service active (MIPEC)</span>
+    </label>
+    
+    <details open>
+      <summary>Edit<span class="visually-hidden"> service None (MIPEC)</span></summary>
+      
+      
+      <label for="id_new-service-9-__index__-service_code">Service code</label><input type="text" name="new-service-9-__index__-service_code" class="carrier-field" maxlength="40" id="id_new-service-9-__index__-service_code">
+      
+      <label for="id_new-service-9-__index__-service_name">Service name</label><input type="text" name="new-service-9-__index__-service_name" class="carrier-field" maxlength="150" id="id_new-service-9-__index__-service_name">
+      <button type="button" class="carrier-row-button" data-cancel-service>Cancel</button>
+    </details>
+  
+</div>
+</template>
+                </div>
+                <button type="button" class="carrier-row-button carrier-add" data-add-service aria-label="Add service for MIPEC">+ Add service</button>
+              </td>
+              <td class="carrier-active">
+                
+                  
+                  <label class="visually-hidden" for="id_carrier-9-active">Carrier active (MIPEC)</label><input type="checkbox" name="carrier-9-active" id="id_carrier-9-active" checked>
+                
+              </td>
+            </tr>
+          </tbody>
+        
+          <tbody class="carrier-group">
+            <tr class="carrier-main">
+              <td class="action-checkbox"><input type="checkbox" name="_selected_action" value="6" class="action-select" aria-label="Select this object for an action - Steadfast Australia Delivery"></td>
+              <th scope="row" class="carrier-identity">
+                
+                  
+                  
+                  <div class="carrier-code"><label for="id_carrier-6-code">Code</label><input type="text" name="carrier-6-code" value="STEA" class="carrier-field" maxlength="40" required id="id_carrier-6-code"></div>
+                  
+                  <label for="id_carrier-6-name">Name</label><input type="text" name="carrier-6-name" value="Steadfast Australia Delivery" class="carrier-field" maxlength="150" id="id_carrier-6-name">
+                
+              </th>
+              <td class="carrier-services-cell">
+                <div class="carrier-services">
+                  
+<div class="carrier-service">
+  
+    <label class="carrier-service-toggle" for="id_service-6-active">
+      <input type="checkbox" name="service-6-active" id="id_service-6-active" checked>
+      <span data-service-label>ROAD</span>
+      <span class="visually-hidden"> — Service active (STEA)</span>
+    </label>
+    
+    <details >
+      <summary>Edit<span class="visually-hidden"> service ROAD (STEA)</span></summary>
+      
+      
+      <label for="id_service-6-service_code">Service code</label><input type="text" name="service-6-service_code" value="ROAD" class="carrier-field" maxlength="40" required id="id_service-6-service_code">
+      
+      <label for="id_service-6-service_name">Service name</label><input type="text" name="service-6-service_name" value="ROAD" class="carrier-field" maxlength="150" id="id_service-6-service_name">
+      
+    </details>
+  
+</div>
+
+                  <template>
+<div class="carrier-service">
+  
+    <label class="carrier-service-toggle" for="id_new-service-6-__index__-active">
+      <input type="checkbox" name="new-service-6-__index__-active" id="id_new-service-6-__index__-active" checked>
+      <span data-service-label>New service</span>
+      <span class="visually-hidden"> — Service active (STEA)</span>
+    </label>
+    
+    <details open>
+      <summary>Edit<span class="visually-hidden"> service None (STEA)</span></summary>
+      
+      
+      <label for="id_new-service-6-__index__-service_code">Service code</label><input type="text" name="new-service-6-__index__-service_code" class="carrier-field" maxlength="40" id="id_new-service-6-__index__-service_code">
+      
+      <label for="id_new-service-6-__index__-service_name">Service name</label><input type="text" name="new-service-6-__index__-service_name" class="carrier-field" maxlength="150" id="id_new-service-6-__index__-service_name">
+      <button type="button" class="carrier-row-button" data-cancel-service>Cancel</button>
+    </details>
+  
+</div>
+</template>
+                </div>
+                <button type="button" class="carrier-row-button carrier-add" data-add-service aria-label="Add service for STEA">+ Add service</button>
+              </td>
+              <td class="carrier-active">
+                
+                  
+                  <label class="visually-hidden" for="id_carrier-6-active">Carrier active (STEA)</label><input type="checkbox" name="carrier-6-active" id="id_carrier-6-active" checked>
+                
+              </td>
+            </tr>
+          </tbody>
+        
+          <tbody class="carrier-group">
+            <tr class="carrier-main">
+              <td class="action-checkbox"><input type="checkbox" name="_selected_action" value="1" class="action-select" aria-label="Select this object for an action - Team Global Express Pallets"></td>
+              <th scope="row" class="carrier-identity">
+                
+                  
+                  
+                  <div class="carrier-code"><label for="id_carrier-1-code">Code</label><input type="text" name="carrier-1-code" value="TEAMEX" class="carrier-field" maxlength="40" required id="id_carrier-1-code"></div>
+                  
+                  <label for="id_carrier-1-name">Name</label><input type="text" name="carrier-1-name" value="Team Global Express Pallets" class="carrier-field" maxlength="150" id="id_carrier-1-name">
+                
+              </th>
+              <td class="carrier-services-cell">
+                <div class="carrier-services">
+                  
+<div class="carrier-service">
+  
+    <label class="carrier-service-toggle" for="id_service-7-active">
+      <input type="checkbox" name="service-7-active" id="id_service-7-active" checked>
+      <span data-service-label>GENERAL</span>
+      <span class="visually-hidden"> — Service active (TEAMEX)</span>
+    </label>
+    
+    <details >
+      <summary>Edit<span class="visually-hidden"> service GENERAL (TEAMEX)</span></summary>
+      
+      
+      <label for="id_service-7-service_code">Service code</label><input type="text" name="service-7-service_code" value="GENERAL" class="carrier-field" maxlength="40" required id="id_service-7-service_code">
+      
+      <label for="id_service-7-service_name">Service name</label><input type="text" name="service-7-service_name" value="GENERAL" class="carrier-field" maxlength="150" id="id_service-7-service_name">
+      
+    </details>
+  
+</div>
+
+<div class="carrier-service">
+  
+    <label class="carrier-service-toggle" for="id_service-1-active">
+      <input type="checkbox" name="service-1-active" id="id_service-1-active" checked>
+      <span data-service-label>ROAD</span>
+      <span class="visually-hidden"> — Service active (TEAMEX)</span>
+    </label>
+    
+    <details >
+      <summary>Edit<span class="visually-hidden"> service ROAD (TEAMEX)</span></summary>
+      
+      
+      <label for="id_service-1-service_code">Service code</label><input type="text" name="service-1-service_code" value="ROAD" class="carrier-field" maxlength="40" required id="id_service-1-service_code">
+      
+      <label for="id_service-1-service_name">Service name</label><input type="text" name="service-1-service_name" value="ROAD" class="carrier-field" maxlength="150" id="id_service-1-service_name">
+      
+    </details>
+  
+</div>
+
+                  <template>
+<div class="carrier-service">
+  
+    <label class="carrier-service-toggle" for="id_new-service-1-__index__-active">
+      <input type="checkbox" name="new-service-1-__index__-active" id="id_new-service-1-__index__-active" checked>
+      <span data-service-label>New service</span>
+      <span class="visually-hidden"> — Service active (TEAMEX)</span>
+    </label>
+    
+    <details open>
+      <summary>Edit<span class="visually-hidden"> service None (TEAMEX)</span></summary>
+      
+      
+      <label for="id_new-service-1-__index__-service_code">Service code</label><input type="text" name="new-service-1-__index__-service_code" class="carrier-field" maxlength="40" id="id_new-service-1-__index__-service_code">
+      
+      <label for="id_new-service-1-__index__-service_name">Service name</label><input type="text" name="new-service-1-__index__-service_name" class="carrier-field" maxlength="150" id="id_new-service-1-__index__-service_name">
+      <button type="button" class="carrier-row-button" data-cancel-service>Cancel</button>
+    </details>
+  
+</div>
+</template>
+                </div>
+                <button type="button" class="carrier-row-button carrier-add" data-add-service aria-label="Add service for TEAMEX">+ Add service</button>
+              </td>
+              <td class="carrier-active">
+                
+                  
+                  <label class="visually-hidden" for="id_carrier-1-active">Carrier active (TEAMEX)</label><input type="checkbox" name="carrier-1-active" id="id_carrier-1-active" checked>
+                
+              </td>
+            </tr>
+          </tbody>
+        
+          <tbody class="carrier-group">
+            <tr class="carrier-main">
+              <td class="action-checkbox"><input type="checkbox" name="_selected_action" value="4" class="action-select" aria-label="Select this object for an action - Team Global Express Tasmania"></td>
+              <th scope="row" class="carrier-identity">
+                
+                  
+                  
+                  <div class="carrier-code"><label for="id_carrier-4-code">Code</label><input type="text" name="carrier-4-code" value="TEAMTAS" class="carrier-field" maxlength="40" required id="id_carrier-4-code"></div>
+                  
+                  <label for="id_carrier-4-name">Name</label><input type="text" name="carrier-4-name" value="Team Global Express Tasmania" class="carrier-field" maxlength="150" id="id_carrier-4-name">
+                
+              </th>
+              <td class="carrier-services-cell">
+                <div class="carrier-services">
+                  
+<div class="carrier-service">
+  
+    <label class="carrier-service-toggle" for="id_service-4-active">
+      <input type="checkbox" name="service-4-active" id="id_service-4-active" checked>
+      <span data-service-label>GENERAL</span>
+      <span class="visually-hidden"> — Service active (TEAMTAS)</span>
+    </label>
+    
+    <details >
+      <summary>Edit<span class="visually-hidden"> service GENERAL (TEAMTAS)</span></summary>
+      
+      
+      <label for="id_service-4-service_code">Service code</label><input type="text" name="service-4-service_code" value="GENERAL" class="carrier-field" maxlength="40" required id="id_service-4-service_code">
+      
+      <label for="id_service-4-service_name">Service name</label><input type="text" name="service-4-service_name" value="GENERAL" class="carrier-field" maxlength="150" id="id_service-4-service_name">
+      
+    </details>
+  
+</div>
+
+                  <template>
+<div class="carrier-service">
+  
+    <label class="carrier-service-toggle" for="id_new-service-4-__index__-active">
+      <input type="checkbox" name="new-service-4-__index__-active" id="id_new-service-4-__index__-active" checked>
+      <span data-service-label>New service</span>
+      <span class="visually-hidden"> — Service active (TEAMTAS)</span>
+    </label>
+    
+    <details open>
+      <summary>Edit<span class="visually-hidden"> service None (TEAMTAS)</span></summary>
+      
+      
+      <label for="id_new-service-4-__index__-service_code">Service code</label><input type="text" name="new-service-4-__index__-service_code" class="carrier-field" maxlength="40" id="id_new-service-4-__index__-service_code">
+      
+      <label for="id_new-service-4-__index__-service_name">Service name</label><input type="text" name="new-service-4-__index__-service_name" class="carrier-field" maxlength="150" id="id_new-service-4-__index__-service_name">
+      <button type="button" class="carrier-row-button" data-cancel-service>Cancel</button>
+    </details>
+  
+</div>
+</template>
+                </div>
+                <button type="button" class="carrier-row-button carrier-add" data-add-service aria-label="Add service for TEAMTAS">+ Add service</button>
+              </td>
+              <td class="carrier-active">
+                
+                  
+                  <label class="visually-hidden" for="id_carrier-4-active">Carrier active (TEAMTAS)</label><input type="checkbox" name="carrier-4-active" id="id_carrier-4-active" checked>
+                
+              </td>
+            </tr>
+          </tbody>
+        
+          <tbody class="carrier-group">
+            <tr class="carrier-main">
+              <td class="action-checkbox"><input type="checkbox" name="_selected_action" value="3" class="action-select" aria-label="Select this object for an action - TFMXpress"></td>
+              <th scope="row" class="carrier-identity">
+                
+                  
+                  
+                  <div class="carrier-code"><label for="id_carrier-3-code">Code</label><input type="text" name="carrier-3-code" value="TFMX" class="carrier-field" maxlength="40" required id="id_carrier-3-code"></div>
+                  
+                  <label for="id_carrier-3-name">Name</label><input type="text" name="carrier-3-name" value="TFMXpress" class="carrier-field" maxlength="150" id="id_carrier-3-name">
+                
+              </th>
+              <td class="carrier-services-cell">
+                <div class="carrier-services">
+                  
+<div class="carrier-service">
+  
+    <label class="carrier-service-toggle" for="id_service-3-active">
+      <input type="checkbox" name="service-3-active" id="id_service-3-active" checked>
+      <span data-service-label>ROAD</span>
+      <span class="visually-hidden"> — Service active (TFMX)</span>
+    </label>
+    
+    <details >
+      <summary>Edit<span class="visually-hidden"> service ROAD (TFMX)</span></summary>
+      
+      
+      <label for="id_service-3-service_code">Service code</label><input type="text" name="service-3-service_code" value="ROAD" class="carrier-field" maxlength="40" required id="id_service-3-service_code">
+      
+      <label for="id_service-3-service_name">Service name</label><input type="text" name="service-3-service_name" value="ROAD" class="carrier-field" maxlength="150" id="id_service-3-service_name">
+      
+    </details>
+  
+</div>
+
+                  <template>
+<div class="carrier-service">
+  
+    <label class="carrier-service-toggle" for="id_new-service-3-__index__-active">
+      <input type="checkbox" name="new-service-3-__index__-active" id="id_new-service-3-__index__-active" checked>
+      <span data-service-label>New service</span>
+      <span class="visually-hidden"> — Service active (TFMX)</span>
+    </label>
+    
+    <details open>
+      <summary>Edit<span class="visually-hidden"> service None (TFMX)</span></summary>
+      
+      
+      <label for="id_new-service-3-__index__-service_code">Service code</label><input type="text" name="new-service-3-__index__-service_code" class="carrier-field" maxlength="40" id="id_new-service-3-__index__-service_code">
+      
+      <label for="id_new-service-3-__index__-service_name">Service name</label><input type="text" name="new-service-3-__index__-service_name" class="carrier-field" maxlength="150" id="id_new-service-3-__index__-service_name">
+      <button type="button" class="carrier-row-button" data-cancel-service>Cancel</button>
+    </details>
+  
+</div>
+</template>
+                </div>
+                <button type="button" class="carrier-row-button carrier-add" data-add-service aria-label="Add service for TFMX">+ Add service</button>
+              </td>
+              <td class="carrier-active">
+                
+                  
+                  <label class="visually-hidden" for="id_carrier-3-active">Carrier active (TFMX)</label><input type="checkbox" name="carrier-3-active" id="id_carrier-3-active" checked>
+                
+              </td>
+            </tr>
+          </tbody>
+        
+      </table>
+    </div>
+    <script>
+      const carrierTable = document.getElementById('result_list');
+      let serviceIndex = 0;
+
+      carrierTable.addEventListener('input', (event) => {
+        if (event.target.name && event.target.name.endsWith('-service_code')) {
+          event.target.closest('.carrier-service').querySelector('[data-service-label]').textContent = event.target.value || 'New service';
+        }
+      });
+
+      carrierTable.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-add-service], [data-cancel-service]');
+        if (!button) return;
+
+        const group = button.closest('.carrier-group');
+        if (button.hasAttribute('data-cancel-service')) {
+          button.closest('.carrier-service').remove();
+          group.querySelector('[data-add-service]').focus();
+          return;
+        }
+
+        const template = group.querySelector('template');
+        const draft = template.content.cloneNode(true);
+        const code = draft.querySelector('[name$="-service_code"]');
+        do {
+          serviceIndex += 1;
+        } while (document.getElementById(code.id.replace('__index__', serviceIndex)));
+        for (const field of draft.querySelectorAll('[name], [id], [for]')) {
+          for (const attribute of ['name', 'id', 'for']) {
+            if (field.hasAttribute(attribute)) {
+              field.setAttribute(attribute, field.getAttribute(attribute).replace('__index__', serviceIndex));
+            }
+          }
+        }
+        template.before(draft);
+        code.focus();
+      });
+    </script>
+  
+  
+
+        
+  
+    <div class="carrier-save">
+      <input type="hidden" name="carrier_snapshot" value="203d77ffcbfd0767adcd66a639f8fd4aedb7f34a">
+      <input type="submit" name="_save" value="Save changes" class="default">
+    </div>
+  
+  
+
+<p class="paginator">
+
+10 carriers
+
+
+</p>
+
+
+        </form>
+      </div>
+      
+        
+      
+    </div>
+  </div>
+
+          
+          <br class="clear">
+        </div>
+        <!-- END Content -->
+      </main>
+    </div>
+    <footer id="footer"></footer>
+</div>
+<!-- END Container -->
+
+<!-- SVGs -->
+<svg xmlns="http://www.w3.org/2000/svg" class="base-svgs">
+  <symbol viewBox="0 0 24 24" width="1rem" height="1rem" id="icon-auto"><path d="M0 0h24v24H0z" fill="currentColor"/><path d="M12 22C6.477 22 2 17.523 2 12S6.477 2 12 2s10 4.477 10 10-4.477 10-10 10zm0-2V4a8 8 0 1 0 0 16z"/></symbol>
+  <symbol viewBox="0 0 24 24" width="1rem" height="1rem" id="icon-moon"><path d="M0 0h24v24H0z" fill="currentColor"/><path d="M10 7a7 7 0 0 0 12 4.9v.1c0 5.523-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2h.1A6.979 6.979 0 0 0 10 7zm-6 5a8 8 0 0 0 15.062 3.762A9 9 0 0 1 8.238 4.938 7.999 7.999 0 0 0 4 12z"/></symbol>
+  <symbol viewBox="0 0 24 24" width="1rem" height="1rem" id="icon-sun"><path d="M0 0h24v24H0z" fill="currentColor"/><path d="M12 18a6 6 0 1 1 0-12 6 6 0 0 1 0 12zm0-2a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM11 1h2v3h-2V1zm0 19h2v3h-2v-3zM3.515 4.929l1.414-1.414L7.05 5.636 5.636 7.05 3.515 4.93zM16.95 18.364l1.414-1.414 2.121 2.121-1.414 1.414-2.121-2.121zm2.121-14.85l1.414 1.415-2.121 2.121-1.414-1.414 2.121-2.121zM5.636 16.95l1.414 1.414-2.121 2.121-1.414-1.414 2.121-2.121zM23 11v2h-3v-2h3zM4 11v2H1v-2h3z"/></symbol>
+</svg>
+<!-- END SVGs -->
+</body>
+</html>

@@ -59,6 +59,12 @@ STANDARD_PERMISSION_TARGETS = {
     'audit': {
         'auditevent': {'view'},
     },
+    'freight': {
+        'calculationattempt': {'view'},
+    },
+    'saved_estimates': {
+        'savedestimate': {'view'},
+    },
 }
 
 

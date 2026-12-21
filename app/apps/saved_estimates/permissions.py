@@ -8,7 +8,7 @@ from apps.authentication_gateway.services import (
     allowed_clients_for,
     get_calculator_profile,
 )
-from apps.clients.models import FreightCalculator
+from apps.clients.calculator_options import effective_calculator_options
 
 from .models import SavedEstimate
 
@@ -51,18 +51,13 @@ def estimates_in_visible_history(user):
     client_ids = list(
         queryset.order_by().values_list('client_id', flat=True).distinct()
     )
-    configured_windows = {}
-    for calculator in (
-        FreightCalculator.objects.filter(client_id__in=client_ids, active=True, archived_at__isnull=True)
-        .only('client_id', 'visible_history_days')
-    ):
-        configured_windows[calculator.client_id] = calculator.visible_history_days
+    options_by_client = effective_calculator_options(client_ids)
     today = timezone.localdate()
     visible = Q()
     has_clients = False
     for client_id in client_ids:
         has_clients = True
-        configured_days = configured_windows.get(client_id, 14)
+        configured_days = options_by_client[client_id].visible_history_days
         days = max(int(configured_days or 1), 1)
         cutoff = today - timedelta(days=days - 1)
         visible |= Q(client_id=client_id, created_at__date__gte=cutoff)

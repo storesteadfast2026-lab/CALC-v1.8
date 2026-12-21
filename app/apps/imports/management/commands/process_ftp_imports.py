@@ -10,8 +10,7 @@ from apps.imports.services.ftp_automation import process_due_ftp_configurations
 
 class Command(BaseCommand):
     help = (
-        'Register all enabled FTP files due under the shared schedule as immutable snapshots. '
-        'This command never activates operational data.'
+        'Register, validate and apply enabled FTP files under the shared schedule.'
     )
 
     def add_arguments(self, parser):
@@ -39,7 +38,7 @@ class Command(BaseCommand):
         self.stdout.write(
             self.style.SUCCESS(
                 f'FTP import scheduler started; checking every {poll_seconds} seconds. '
-                'Operational data activation is disabled.'
+                'Valid FTP files are applied automatically.'
             )
         )
         try:
@@ -62,9 +61,9 @@ class Command(BaseCommand):
                 f'{summary["configured"]} enabled file(s), '
                 f'{summary["processed"]} processed, '
                 f'{summary["new_snapshots"]} new snapshot(s), '
+                f'{summary["applied"]} successful application(s), '
                 f'{summary["unchanged"]} unchanged, '
                 f'{summary["waiting"]} waiting, '
                 f'{summary["errors"]} error(s), '
-                f'{summary["skipped"]} not due. '
-                'No operational data was activated.'
+                f'{summary["skipped"]} not due.'
             )

@@ -1,0 +1,57 @@
+{% extends "admin/base_site.html" %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Home</a> &rsaquo;
+  <a href="{% url 'admin:imports_ftpimportschedule_changelist' %}">FTP Import</a> &rsaquo;
+  {{ title }}
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <form method="post">
+    {% csrf_token %}
+    <fieldset class="module aligned">
+      <h2>Remove operational products for one customer</h2>
+      {{ form.non_field_errors }}
+      <div class="form-row">
+        {{ form.client.errors }}
+        {% if preview %}
+          {{ form.client.as_hidden }}
+          <span>Customer: <strong>{{ form.cleaned_data.client }}</strong></span>
+          <a href="{% url 'admin:imports_ftpimportschedule_cleanup' %}">Change customer</a>
+        {% else %}
+          {{ form.client.label_tag }} {{ form.client }}
+        {% endif %}
+      </div>
+      {% if not preview.token %}
+        <div class="form-row">
+          <button type="submit" name="action" value="preview">Preview cleanup</button>
+        </div>
+      {% endif %}
+    </fieldset>
+
+    {% if preview %}
+      <fieldset class="module aligned">
+        <h2>Cleanup preview</h2>
+        <div class="form-row">
+          <p>{{ preview.count }} products for {{ form.cleaned_data.client.code }} ({{ preview.active_count }} active).</p>
+          {% if preview.sample %}<p>SKUs in preview: {{ preview.sample|join:", " }}</p>{% endif %}
+          {% if preview.kit_count %}
+            <p class="errornote">{{ preview.kit_count }} kit component records refer to these SKUs. Resolve those references before removing the products.</p>
+          {% endif %}
+          {% if preview.error %}<p class="errornote">{{ preview.error }}</p>{% endif %}
+          {% if preview.token %}
+            <p>After deletion, upload the new catalogue via FTP.</p>
+            <input type="hidden" name="preview_token" value="{{ preview.token }}">
+            <label for="id_confirmation">Type <strong>{{ preview.phrase }}</strong> to confirm</label>
+            <input id="id_confirmation" name="confirmation" autocomplete="off">
+            <button type="submit" name="action" value="delete">Delete customer products</button>
+          {% endif %}
+        </div>
+      </fieldset>
+    {% endif %}
+  </form>
+</div>
+{% endblock %}

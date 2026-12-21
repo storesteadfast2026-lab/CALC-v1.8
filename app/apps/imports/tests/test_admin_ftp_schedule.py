@@ -5,6 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from django.conf import settings
 from django.contrib.messages import get_messages
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
@@ -12,9 +13,10 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.audit.models import AuditEvent
-from apps.clients.models import Client
-from apps.imports.models import ExternalDataFile, FtpImportConfiguration, FtpImportSchedule
-from apps.imports.services.ftp_automation import configuration_is_due
+from apps.clients.models import Client, Customer, CustomerImport
+from apps.clients.tests.test_customer_import import XLS_CONTENT, fake_book, source_rows
+from apps.imports.models import ExternalDataFile, FtpImportConfiguration, FtpImportSchedule, ProductMaster
+from apps.imports.services.ftp_automation import configuration_is_due, process_ftp_configuration
 
 
 class FtpImportScheduleAdminTests(TestCase):
@@ -49,18 +51,99 @@ class FtpImportScheduleAdminTests(TestCase):
         self.assertContains(response, 'Operational database (baseline)')
         self.assertContains(response, 'products.xls')
         self.assertContains(response, 'stock.xls')
+        self.assertContains(response, 'customers.xls')
+        self.assertNotContains(response, '>Import Customers</a>')
+        self.assertNotContains(response, '>Customer import history</a>')
         self.assertContains(response, 'fuel.xls')
         self.assertContains(response, 'postcodes.xls')
         self.assertContains(response, 'rates_all.xls')
         self.assertContains(response, 'zones.csv')
         self.assertContains(response, 'Import Centre')
-        self.assertContains(response, '>Process from FTP</a>', count=6)
-        self.assertContains(response, 'Check inbox now')
+        self.assertContains(response, '>Process from FTP</a>', count=7)
+        self.assertNotContains(response, 'Check inbox now')
         self.assertContains(response, 'A saved schedule change starts today')
         self.assertNotContains(response, 'Run at the scheduled time today')
         self.assertContains(response, 'Recent imports')
         self.assertContains(response, 'Application inbox:')
-        self.assertContains(response, 'File not visible', count=6)
+        self.assertContains(response, 'File not visible', count=7)
+
+    def test_customers_ftp_row_stays_available_after_a_restricted_request(self):
+        schedule_url = reverse('admin:imports_ftpimportschedule_change', args=[self.schedule.pk])
+        with patch('apps.imports.admin_ftp_configuration.is_django_administrator', return_value=False):
+            self.assertNotContains(self.client.get(schedule_url), 'customers.xls')
+            self.assertEqual(
+                self.client.get(reverse('admin:imports_ftpimportschedule_upload_now', args=['customers'])).status_code,
+                403,
+            )
+        self.assertContains(self.client.get(schedule_url), 'CUSTOMERS|customers.xls')
+
+    def test_customers_ftp_row_imports_once_and_shows_file_history(self):
+        config = FtpImportConfiguration.objects.create(
+            client=self.client_record, file_type='CUSTOMERS', filename='customers.xls',
+            minimum_file_age_seconds=0,
+        )
+        (Path(settings.FTP_UPLOADED_DATA_DIR) / config.filename).write_bytes(XLS_CONTENT)
+        schedule_url = reverse('admin:imports_ftpimportschedule_change', args=[self.schedule.pk])
+        response = self.client.get(schedule_url)
+        row = next(row for row in response.context['file_rows'] if row['file_type'] == 'CUSTOMERS')
+        self.assertContains(response, row['upload_url'])
+        self.assertContains(response, row['history_url'])
+        self.assertContains(self.client.get(row['upload_url']), 'Process and import')
+
+        with tempfile.TemporaryDirectory() as media, override_settings(MEDIA_ROOT=media):
+            process_ftp_configuration(config, trigger='MANUAL', force=True)
+            self.assertFalse(Customer.objects.exists())
+            with patch('apps.clients.customer_import.xlrd.open_workbook', return_value=fake_book(source_rows(3))):
+                self.assertRedirects(self.client.post(row['upload_url']), schedule_url)
+                self.assertRedirects(self.client.post(row['upload_url']), schedule_url)
+
+            self.assertTrue(Customer.objects.filter(code='ABC').exists())
+            history = CustomerImport.objects.get()
+            snapshot = ExternalDataFile.objects.get(file_type='CUSTOMERS')
+            self.assertEqual(snapshot.status, 'IMPORTED')
+            self.assertEqual(snapshot.import_summary['customer_import_id'], history.pk)
+            self.assertContains(self.client.get(row['history_url']), 'customers.xls')
+            self.assertContains(self.client.get(row['history_url']), 'Customer import records')
+
+    def test_invalid_scheduled_customers_file_does_not_apply(self):
+        config = FtpImportConfiguration.objects.create(
+            client=self.client_record, file_type='CUSTOMERS', filename='customers.xls',
+            minimum_file_age_seconds=0,
+        )
+        (Path(settings.FTP_UPLOADED_DATA_DIR) / config.filename).write_bytes(b'invalid xls')
+        with tempfile.TemporaryDirectory() as media, override_settings(MEDIA_ROOT=media):
+            result = process_ftp_configuration(config, trigger='AUTOMATIC', force=True)
+        self.assertEqual(result['status'], 'ERROR')
+        self.assertFalse(Customer.objects.exists())
+        self.assertFalse(CustomerImport.objects.exists())
+        self.assertEqual(
+            ExternalDataFile.objects.get(file_type='CUSTOMERS').status, 'VALIDATION_FAILED',
+        )
+
+    def test_recent_imports_distinguish_shared_and_customer_files(self):
+        master = ProductMaster.objects.create(
+            original_filename='products.xls', sha256='a' * 64, file_size_bytes=1, status='VALIDATED',
+        )
+        AuditEvent.objects.create(
+            event_type='PRODUCT_MASTER_UPLOADED', metadata={'product_master_id': master.pk},
+        )
+        ExternalDataFile.objects.create(
+            client=self.client_record, file_type='PRODUCTS', source_method='ADMIN_UPLOAD',
+            original_filename='products.xls',
+        )
+        ExternalDataFile.objects.create(
+            client=self.client_record, file_type='FUEL', source_method='FTP_DROP',
+            original_filename='fuel.xls',
+        )
+
+        response = self.client.get(
+            reverse('admin:imports_ftpimportschedule_change', args=[self.schedule.pk]),
+        )
+        self.assertContains(response, 'All customers', count=2)
+        self.assertEqual(
+            [(entry['filename'], entry['customer']) for entry in response.context['recent_imports']],
+            [('fuel.xls', 'All customers'), ('products.xls', 'STH'), ('products.xls', 'All customers')],
+        )
 
     def _save_schedule_at(self, now, **overrides):
         fields = {
@@ -113,7 +196,7 @@ class FtpImportScheduleAdminTests(TestCase):
         self.assertFalse(configuration_is_due(configuration, now=run_time + timedelta(minutes=5)))
         self.assertTrue(configuration_is_due(configuration, now=run_time + timedelta(minutes=15)))
         configuration.last_success_at = run_time
-        self.assertFalse(configuration_is_due(configuration, now=run_time + timedelta(minutes=15)))
+        self.assertTrue(configuration_is_due(configuration, now=run_time + timedelta(minutes=15)))
 
         response = self._save_schedule_at(run_time + timedelta(minutes=5), retry_minutes='30')
         self.assertEqual(response.status_code, 302)
@@ -134,10 +217,10 @@ class FtpImportScheduleAdminTests(TestCase):
         )
         self.assertContains(response, 'Next run', count=1)
         self.assertContains(
-            response, '<span class="import-centre-disabled">Not scheduled</span>', count=5,
+            response, '<span class="import-centre-disabled">Not scheduled</span>', count=6,
         )
 
-    def test_reopening_shows_retry_then_advances_after_success(self):
+    def test_reopening_shows_next_fuel_check_even_after_success(self):
         run_time = self._adelaide_time(25, 14, 16)
         response = self._save_schedule_at(self._adelaide_time(25, 14, 10))
         configuration = FtpImportConfiguration.objects.get(filename='fuel.xls')
@@ -149,12 +232,12 @@ class FtpImportScheduleAdminTests(TestCase):
             self._assert_next_file_run(self.client.get(response.url), self._adelaide_time(25, 14, 31))
             configuration.last_success_at = run_time
             configuration.save(update_fields=['last_success_at'])
-            self._assert_next_file_run(self.client.get(response.url), self._adelaide_time(26, 14, 16))
+            self._assert_next_file_run(self.client.get(response.url), self._adelaide_time(25, 14, 31))
             self.schedule.active = False
             self.schedule.save(update_fields=['active'])
             paused = self.client.get(response.url)
         self.assertContains(
-            paused, '<span class="import-centre-disabled">Not scheduled</span>', count=6,
+            paused, '<span class="import-centre-disabled">Not scheduled</span>', count=7,
         )
         self.assertNotContains(paused, 'Next run')
 
@@ -267,6 +350,24 @@ class FtpImportScheduleAdminTests(TestCase):
                         )
                         self.assertEqual(live_status['processed_at'], processed_at.isoformat())
                         self.assertEqual(live_status['processed_at_display'], display)
+
+                message = '1 new product added. See Product Reconciliation. 1 product to review for BAB.'
+                configuration.last_snapshot = ExternalDataFile.objects.create(
+                    client=self.client_record,
+                    file_type='PRODUCTS',
+                    original_filename=source.name,
+                    import_summary={
+                        'ftp_product_partial_apply': True,
+                        'customer_review': ['1 product to review for BAB.'],
+                        'ftp_apply_message': message,
+                    },
+                )
+                configuration.save(update_fields=['last_snapshot'])
+                live_status = self.client.get(reverse(
+                    'admin:imports_ftpimportschedule_file_status', args=['products'],
+                )).json()
+                self.assertEqual(live_status['label'], 'Completed with products to review')
+                self.assertEqual(live_status['detail'], message)
 
     def test_stable_file_is_ready_and_process_action_is_enabled(self):
         with tempfile.TemporaryDirectory() as temp_root:
@@ -481,7 +582,7 @@ class FtpImportScheduleAdminTests(TestCase):
                 )
                 self.assertEqual(response.status_code, 200)
                 self.assertContains(response, f'ftp_inbox/{filename}')
-                self.assertContains(response, 'No client or local file selection is required')
+                self.assertContains(response, 'The file is registered once for all customers')
                 self.assertContains(response, 'Do not close or reload this page')
                 self.assertNotContains(response, 'name="client"')
                 self.assertNotContains(response, 'type="file"')
@@ -640,7 +741,7 @@ class FtpImportScheduleAdminTests(TestCase):
                 self.assertEqual(ExternalDataFile.objects.count(), 1)
 
     @patch('apps.imports.admin_ftp_configuration.process_ftp_configuration')
-    def test_file_action_processes_all_enabled_mappings_for_that_file(self, process):
+    def test_file_action_processes_only_the_shared_mapping(self, process):
         process.return_value = {'status': 'UNCHANGED'}
         second_client = Client.objects.create(
             code='NTH',
@@ -677,16 +778,13 @@ class FtpImportScheduleAdminTests(TestCase):
                 args=[self.schedule.pk],
             ),
         )
-        self.assertEqual(
-            {call.args[0] for call in process.call_args_list},
-            {configuration.pk for configuration in product_configs},
-        )
-        for call in process.call_args_list:
-            self.assertEqual(call.kwargs['trigger'], 'MANUAL')
-            self.assertTrue(call.kwargs['force'])
+        process.assert_called_once()
+        self.assertEqual(process.call_args.args[0], product_configs[0].pk)
+        self.assertEqual(process.call_args.kwargs['trigger'], 'MANUAL')
+        self.assertTrue(process.call_args.kwargs['force'])
 
     @patch('apps.imports.admin_ftp_configuration.process_ftp_configuration')
-    def test_check_inbox_now_processes_every_enabled_mapping(self, process):
+    def test_check_inbox_now_processes_each_file_once(self, process):
         process.return_value = {'status': 'UNCHANGED'}
         second_client = Client.objects.create(
             code='NTH',
@@ -712,8 +810,7 @@ class FtpImportScheduleAdminTests(TestCase):
                 args=[self.schedule.pk],
             ),
         )
-        self.assertEqual(process.call_count, 2)
-        for call in process.call_args_list:
-            self.assertEqual(call.kwargs['trigger'], 'MANUAL')
-            self.assertTrue(call.kwargs['force'])
+        process.assert_called_once()
+        self.assertEqual(process.call_args.kwargs['trigger'], 'MANUAL')
+        self.assertTrue(process.call_args.kwargs['force'])
 

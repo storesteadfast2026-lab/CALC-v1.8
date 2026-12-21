@@ -1,0 +1,43 @@
+{% load i18n %}
+
+{% if sidebar_apps or not sidebar_settings_models %}
+  {% if show_changelinks %}
+    {% include 'admin/app_list.html' with app_list=sidebar_apps %}
+  {% else %}
+    {% include 'admin/calculator_sidebar_apps.html' %}
+  {% endif %}
+{% endif %}
+{% if sidebar_settings_models %}
+  <div class="module" id="{{ settings_id }}">
+    <table>
+      <caption>{% translate 'Settings' %}</caption>
+        {% for model in sidebar_settings_models %}
+          <tr{% if model.admin_url and model.admin_url == current_menu_url %} class="current-model"{% endif %}>
+            <th scope="row" id="{{ settings_id }}-{{ forloop.counter }}">
+              {% if model.admin_url %}
+                <a href="{{ model.admin_url }}"{% if model.admin_url == current_menu_url %} aria-current="page"{% endif %}>{{ model.name }}</a>
+              {% else %}
+                {{ model.name }}
+              {% endif %}
+            </th>
+            {% if show_changelinks %}
+              <td>
+                {% if model.add_url %}
+                  <a href="{{ model.add_url }}" class="addlink" aria-describedby="{{ settings_id }}-{{ forloop.counter }}">{% translate 'Add' %}</a>
+                {% endif %}
+              </td>
+              <td>
+                {% if model.admin_url %}
+                  {% if model.view_only %}
+                    <a href="{{ model.admin_url }}" class="viewlink" aria-describedby="{{ settings_id }}-{{ forloop.counter }}">{% translate 'View' %}</a>
+                  {% else %}
+                    <a href="{{ model.admin_url }}" class="changelink" aria-describedby="{{ settings_id }}-{{ forloop.counter }}">{% translate 'Change' %}</a>
+                  {% endif %}
+                {% endif %}
+              </td>
+            {% endif %}
+          </tr>
+        {% endfor %}
+    </table>
+  </div>
+{% endif %}

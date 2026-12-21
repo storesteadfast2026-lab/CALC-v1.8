@@ -5,6 +5,7 @@ import hashlib
 import io
 import mimetypes
 import os
+from functools import lru_cache
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -505,9 +506,41 @@ def compare_with_rates_all(rows: list[FuelRateRow], cards: set[str]) -> tuple[di
     )
 
 
-def build_validation_summary(external_file: ExternalDataFile, rows: list[FuelRateRow], warnings: list[str]) -> dict:
+def _fuel_configs(client, *, shared_ftp=False):
+    scope = {'client__active': True} if shared_ftp else {'client': client}
+    return ClientCarrierConfig.objects.filter(**scope)
+
+
+def get_active_fuel_file(client=None):
+    active = ExternalDataFile.objects.filter(file_type='FUEL', status='ACTIVE').order_by('-activated_at', '-pk')
+    shared = active.filter(import_summary__shared_ftp=True).first()
+    if shared is not None or client is None:
+        return shared
+    return active.filter(client=client).first()
+
+
+@lru_cache(maxsize=8)
+def active_fuel_rates(file_id, sha256, shared_ftp):
+    source = ExternalDataFile.objects.get(pk=file_id, sha256=sha256)
+    rows, _ = parse_fuel_rows(read_file_bytes(source))
+    return {
+        (row.source_carrier, row.master_rate) if shared_ftp and row.source_carrier else row.master_rate: row.rate
+        for row in rows
+        if row.rate is not None
+        and (not shared_ftp or row.source_format != 'FTP' or row.source_type in SUPPORTED_FTP_FUEL_TYPES)
+    }
+
+
+def lookup_fuel_rate(rates, ratecard, carrier):
+    card = normalize_ratecard(ratecard)
+    return rates.get(((carrier or '').strip().upper(), card), rates.get(card))
+
+
+def build_validation_summary(
+    external_file: ExternalDataFile, rows: list[FuelRateRow], warnings: list[str], *, shared_ftp=False,
+) -> dict:
     configs = list(
-        ClientCarrierConfig.objects.filter(client=external_file.client)
+        _fuel_configs(external_file.client, shared_ftp=shared_ftp)
         .select_related('carrier_service__carrier')
         .order_by('carrier_service__carrier__code', 'carrier_service__service_code')
     )
@@ -667,7 +700,7 @@ def build_validation_summary(external_file: ExternalDataFile, rows: list[FuelRat
         'preview': preview,
     }
 
-def validate_fuel_file(external_file: ExternalDataFile, *, actor=None, request=None) -> dict:
+def validate_fuel_file(external_file: ExternalDataFile, *, actor=None, request=None, shared_ftp=False) -> dict:
     if external_file.file_type != 'FUEL':
         raise FuelImportError('Only FUEL files can be validated by this operation.')
     request_id = hashlib.sha256(f'validate:{timezone.now().isoformat()}:{external_file.pk}'.encode()).hexdigest()[:32]
@@ -677,7 +710,7 @@ def validate_fuel_file(external_file: ExternalDataFile, *, actor=None, request=N
         calculated_hash = calculate_sha256(content)
         external_file.sha256 = calculated_hash
         rows, warnings = parse_fuel_rows(content)
-        summary = build_validation_summary(external_file, rows, warnings)
+        summary = build_validation_summary(external_file, rows, warnings, shared_ftp=shared_ftp)
         if summary.get('errors'):
             raise FuelImportError('Fuel validation failed: ' + ' | '.join(summary['errors']))
         external_file.file_size_bytes = len(content)
@@ -758,6 +791,8 @@ def activate_fuel_file(
     request=None,
     force_expired=False,
     justification='',
+    shared_ftp=False,
+    upgrade_active=False,
 ) -> dict:
     if external_file.status != 'VALIDATED':
         raise FuelImportError('Validate the fuel file before activation.')
@@ -797,11 +832,14 @@ def activate_fuel_file(
             # Lock only ClientCarrierConfig rows. Do not join the nullable
             # fuel_data_file relation in a SELECT ... FOR UPDATE query because
             # PostgreSQL rejects locking the nullable side of an OUTER JOIN.
-            configs = list(
-                ClientCarrierConfig.objects.select_for_update(of=('self',))
-                .filter(client=locked_file.client)
-                .select_related('carrier_service__carrier')
+            configs = (
+                _fuel_configs(locked_file.client, shared_ftp=shared_ftp)
+                .select_for_update(of=('self',)).select_related('carrier_service__carrier')
             )
+            prior_changes = {
+                (change.get('client_id', locked_file.client_id), change['carrier'], change['service'], change['ratecard']): change
+                for change in (locked_file.import_summary or {}).get('changes', [])
+            } if upgrade_active else {}
             for config in configs:
                 card = normalize_ratecard(config.ratecard)
                 row = rates_by_card.get(card)
@@ -823,6 +861,12 @@ def activate_fuel_file(
                     'old_updated_at': config.fuel_levy_updated_at.isoformat() if config.fuel_levy_updated_at else None,
                     'changed': config.fuel_levy != row.rate,
                 }
+                if shared_ftp:
+                    change['client_id'] = config.client_id
+                prior = prior_changes.get((config.client_id, change['carrier'], change['service'], card))
+                if prior and old_source_file_id == locked_file.pk:
+                    for field in ('old_rate', 'old_source', 'old_source_file_id', 'old_updated_at'):
+                        change[field] = prior.get(field)
                 changes.append(change)
                 config.fuel_levy = row.rate
                 config.fuel_levy_source = _fuel_source_label(locked_file)
@@ -832,15 +876,18 @@ def activate_fuel_file(
                     update_fields=['fuel_levy', 'fuel_levy_source', 'fuel_levy_updated_at', 'fuel_data_file']
                 )
 
-            if not changes:
+            if not changes and not shared_ftp:
                 raise FuelImportError('No Client carrier configs matched the ratecards in this fuel file.')
 
-            previous_active = (
-                ExternalDataFile.objects.select_for_update()
-                .filter(client=locked_file.client, file_type='FUEL', status='ACTIVE')
-                .exclude(pk=locked_file.pk)
-                .first()
-            )
+            active = ExternalDataFile.objects.select_for_update().filter(
+                file_type='FUEL', status='ACTIVE',
+            ).exclude(pk=locked_file.pk).order_by('-activated_at', '-pk')
+            previous_active = active.filter(import_summary__shared_ftp=True).first() if shared_ftp else None
+            previous_active = previous_active or active.filter(client=locked_file.client).exclude(
+                import_summary__shared_ftp=True,
+            ).first()
+            if upgrade_active and previous_active is None:
+                previous_active = locked_file.previous_active_file
             if previous_active:
                 previous_active.status = 'ARCHIVED'
                 previous_active.save(update_fields=['status'])
@@ -860,6 +907,8 @@ def activate_fuel_file(
                 'previous_active_file_id': previous_active.pk if previous_active else None,
                 'changes': changes,
             }
+            if shared_ftp:
+                summary['shared_ftp'] = True
             locked_file.previous_active_file = previous_active
             locked_file.status = 'ACTIVE'
             locked_file.imported_by = actor if getattr(actor, 'is_authenticated', False) else None
@@ -922,7 +971,7 @@ def rollback_fuel_file(external_file: ExternalDataFile, *, actor=None, request=N
     if not reason.strip():
         raise FuelImportError('A rollback reason is required.')
     changes = list((external_file.import_summary or {}).get('changes') or [])
-    if not changes:
+    if not changes and not (external_file.import_summary or {}).get('shared_ftp'):
         raise FuelImportError('No previous fuel values are stored for this file.')
 
     request_id = hashlib.sha256(f'rollback:{timezone.now().isoformat()}:{external_file.pk}'.encode()).hexdigest()[:32]
@@ -934,7 +983,7 @@ def rollback_fuel_file(external_file: ExternalDataFile, *, actor=None, request=N
             config = (
                 ClientCarrierConfig.objects.select_for_update()
                 .filter(
-                    client=locked_file.client,
+                    client_id=change.get('client_id', locked_file.client_id),
                     carrier_service__carrier__code=change['carrier'],
                     carrier_service__service_code=change['service'],
                     ratecard=change['ratecard'],
@@ -992,23 +1041,24 @@ def rollback_fuel_file(external_file: ExternalDataFile, *, actor=None, request=N
 
 def reapply_active_fuel_rates(client) -> dict:
     """Reapply the active web/admin fuel dataset after a workbook --replace import."""
-    active_file = (
-        ExternalDataFile.objects.filter(client=client, file_type='FUEL', status='ACTIVE')
-        .order_by('-activated_at', '-uploaded_at')
-        .first()
-    )
+    active_file = get_active_fuel_file(client)
     if active_file is None:
         return {'active_fuel_file_id': None, 'configs_reapplied': 0}
     rows, _ = parse_fuel_rows(read_file_bytes(active_file))
-    rates_by_card = {row.master_rate: row.rate for row in rows}
-    configs = list(ClientCarrierConfig.objects.filter(client=client))
+    rows_by_card = {row.master_rate: row for row in rows}
+    shared = active_file.import_summary.get('shared_ftp', False)
+    configs = ClientCarrierConfig.objects.filter(client=client).select_related('carrier_service__carrier')
     now = timezone.now()
     reapplied = 0
     for config in configs:
-        rate = rates_by_card.get(normalize_ratecard(config.ratecard))
-        if rate is None:
+        row = rows_by_card.get(normalize_ratecard(config.ratecard))
+        if row is None:
             continue
-        config.fuel_levy = rate
+        if shared and row.source_format == 'FTP' and (
+            row.source_type not in SUPPORTED_FTP_FUEL_TYPES or not _row_matches_config(row, config)
+        ):
+            continue
+        config.fuel_levy = row.rate
         config.fuel_levy_source = _fuel_source_label(active_file)
         config.fuel_levy_updated_at = now
         config.fuel_data_file = active_file

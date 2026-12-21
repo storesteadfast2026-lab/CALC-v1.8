@@ -25,6 +25,7 @@ class FreightRequest:
     preselect_sku: bool
     lines: list[FreightLine] = field(default_factory=list)
     cubic_margin_percent: Decimal = Decimal('0')
+    residential_fee: bool = False
 
 
 @dataclass

@@ -2,6 +2,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from apps.clients.models import Customer
 from apps.imports.models import ExternalDataFile, ProductMaster
+from apps.imports.services.product_dimensions import cubic_dimension_confirmation_factor
 from apps.imports.services.product_master import (
     import_new_products_from_master,
     new_product_warnings,
@@ -52,12 +53,15 @@ class Command(BaseCommand):
             include_decisions=False,
         )
         invalid_skus = {row['product_code_normalized'] for row in invalid}
+        confirmation_factor = cubic_dimension_confirmation_factor()
         eligible = sorted({
             row['sku']
             for row in rows
             if row['status'] == 'SOURCE_ONLY'
             and row['sku'] not in invalid_skus
-            and not new_product_warnings(row, customer.linked_client)
+            and not new_product_warnings(
+                row, customer.linked_client, confirmation_factor=confirmation_factor,
+            )
         })
         blocked = summary['source_only'] - len(eligible)
         self.stdout.write(

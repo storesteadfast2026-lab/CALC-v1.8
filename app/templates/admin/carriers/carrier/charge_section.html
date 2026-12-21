@@ -1,0 +1,32 @@
+{% load i18n %}
+<section class="carrier-charges" data-kind="{{ section.kind }}" aria-labelledby="{{ section.kind }}-title-{{ carrier.pk }}">
+  <div class="carrier-services-heading">
+    <h3 id="{{ section.kind }}-title-{{ carrier.pk }}">{{ section.title }}</h3>
+    {% if section.new_form %}
+      <button type="button" class="carrier-row-button" data-add-charge{% if section.kind == 'tailgate' and section.rows %} disabled{% endif %}>+ {{ section.add_label }}</button>
+    {% endif %}
+  </div>
+  <div class="carrier-charge-table">
+    <table aria-labelledby="{{ section.kind }}-title-{{ carrier.pk }}">
+      <thead>
+        <tr>
+          {% if section.show_record_number %}<th scope="col">{% translate "Record" %}</th>{% endif %}
+          {% for field, label in section.columns %}<th scope="col">{{ label }}</th>{% endfor %}
+          {% if section.new_form %}<th scope="col"><span class="visually-hidden">{% translate "Row actions" %}</span></th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for charge in section.rows %}{% include "admin/carriers/carrier/charge_row.html" with form=charge.form draft=charge.draft %}{% endfor %}
+        <tr data-charge-empty{% if section.rows %} hidden{% endif %}>
+          <td colspan="{% if section.new_form or section.show_record_number %}{{ section.columns|length|add:1 }}{% else %}{{ section.columns|length }}{% endif %}">{% translate "No records yet." %}</td>
+        </tr>
+        {% if section.new_form %}
+          <template>{% include "admin/carriers/carrier/charge_row.html" with form=section.new_form draft=True %}</template>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+  {% if section.needs_account %}
+    <p class="help">{% translate "Adding here requires a single account associated with this carrier." %}</p>
+  {% endif %}
+</section>

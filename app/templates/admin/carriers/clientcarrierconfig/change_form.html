@@ -1,0 +1,21 @@
+{% extends "admin/carrier_named_change_form.html" %}
+{% load i18n %}
+
+{% block content_title %}
+  {% if subtitle %}<h1>{{ subtitle }}</h1>{% else %}{{ block.super }}{% endif %}
+{% endblock %}
+{% block content_subtitle %}{% endblock %}
+
+{% block object-tools-items %}
+  {% if configuration_add_url %}
+    <li><a href="{{ configuration_add_url }}" class="addlink">{% translate "Add configuration" %}</a></li>
+  {% endif %}
+  {{ block.super }}
+{% endblock %}
+
+{% block form_top %}
+  {{ block.super }}
+  {% if carrier_return_url %}
+    <p><a href="{{ carrier_return_url }}">{% translate "Back to Carriers" %}</a></p>
+  {% endif %}
+{% endblock %}

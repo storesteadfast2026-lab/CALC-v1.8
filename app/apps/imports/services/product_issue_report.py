@@ -127,7 +127,7 @@ def _issue_code(values, confirmation_factor):
 def build_product_issue_rows(source):
     """Return current problem rows from this Product Master reconciliation only."""
     rows = _product_master_workspace(source)
-    confirmation_factor = cubic_dimension_confirmation_factor(source.client)
+    confirmation_factor = cubic_dimension_confirmation_factor()
     report_rows = []
     for row in rows:
         product = row.get('product')
@@ -324,7 +324,7 @@ def preview_product_issue_workbook(source, uploaded_file):
         )
 
     items, errors = [], []
-    factor = cubic_dimension_confirmation_factor(source.client)
+    factor = cubic_dimension_confirmation_factor()
     workspace = {row['sku']: row for row in _product_master_workspace(source)}
     for sku, values in imported.items():
         current = current_rows[sku]

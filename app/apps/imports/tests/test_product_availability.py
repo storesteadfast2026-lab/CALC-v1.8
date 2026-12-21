@@ -3,6 +3,7 @@ from unittest.mock import patch
 from django.core.cache import cache
 from django.test import TestCase
 
+from apps.carriers.models import CarrierGeneralSettings
 from apps.clients.models import Client, Customer
 from apps.imports.models import ProductMaster
 from apps.imports.services.product_availability import (
@@ -131,7 +132,7 @@ class UnknownDimensionProductNoticeTests(TestCase):
 
     @patch('apps.imports.services.product_availability.build_workspace')
     @patch('apps.imports.services.product_availability.reconciliation_rows_for_customer')
-    def test_uses_client_confirmation_factor_and_refreshes_cached_result(
+    def test_uses_shared_confirmation_factor_and_refreshes_cached_result(
         self, reconciliation_rows, build_workspace,
     ):
         reconciliation_rows.return_value = ([object()], [])
@@ -150,8 +151,7 @@ class UnknownDimensionProductNoticeTests(TestCase):
         }], {})
 
         self.assertEqual(product_contact_notices(self.client_record), [])
-        self.client_record.cubic_dimension_confirmation_factor = 2
-        self.client_record.save(update_fields=['cubic_dimension_confirmation_factor'])
+        CarrierGeneralSettings.objects.filter(pk=1).update(cubic_dimension_confirmation_factor=2)
 
         self.assertEqual(product_contact_notices(self.client_record), [{
             'sku': 'REVIEW2',

@@ -1,0 +1,10 @@
+{
+  "advanced": true,
+  "lastStayed": true,
+  "interval": 300000,
+  "enterPrevented": true,
+  "cleanCalls": 0,
+  "savedCalls": 1,
+  "uppercase": "MIXED",
+  "status": "Record changed elsewhere."
+}

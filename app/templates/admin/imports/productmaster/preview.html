@@ -11,12 +11,12 @@
 {% if summary %}
 {% if section == 'compare' %}
 <h2>Compare with customer products</h2>
-<p>Select a Calculator Customer to load its current reconciliation. The large Product Master workbook is not re-read automatically on this page.</p>
+<p>Select an active Calculator Customer to load its current reconciliation. The large Product Master workbook is not re-read automatically on this page.</p>
 <ul>{% for customer in linked_customers %}
   <li>{{ customer.code }} — {{ customer.name }}:
     <a class="button" href="{% url 'admin:imports_productmaster_compare' master.pk customer.linked_client_id %}">Compare {{ customer.linked_client.code }}</a>
   </li>
-{% empty %}<li>No linked Calculator Customers are available for comparison.</li>{% endfor %}</ul>
+{% empty %}<li>No active Calculator Customers are available for comparison.</li>{% endfor %}</ul>
 <p>Opening a comparison does not change Products. Existing review and explicit import controls remain available inside each customer comparison.</p>
 {% elif section == 'summary' %}
 <h2>Validation overview</h2>

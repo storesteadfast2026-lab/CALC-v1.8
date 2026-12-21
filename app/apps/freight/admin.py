@@ -13,7 +13,7 @@ class CalculationAttemptAdmin(admin.ModelAdmin):
         'created_at', 'outcome', 'client_code', 'origin', 'destination', 'stage',
         'error_type', 'error_message', 'rate_count', 'duration_ms', 'version', 'reference',
     )
-    search_fields = ('origin', 'destination')
+    search_fields = ('origin', 'destination', 'username')
     list_per_page = 25
     exclude = ('trace',)
     readonly_fields = ('reference',)

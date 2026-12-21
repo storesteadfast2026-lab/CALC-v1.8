@@ -6,7 +6,7 @@ from apps.rates.models import FreightZone, FreightRate
 
 
 def resolve_client(code: str) -> Client:
-    return Client.objects.get(code=code, active=True)
+    return Client.objects.get(Client.CAN_QUOTE, code=code)
 
 
 def resolve_postcode(suburb: str, state: str) -> str:

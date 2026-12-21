@@ -3,9 +3,11 @@
 from django.contrib.auth.views import LogoutView
 from django.urls import path
 
+from .security_views import verify_login
 from .views import CalculatorLoginView
 
 urlpatterns = [
     path("login/", CalculatorLoginView.as_view(), name="login"),
+    path("verify/", verify_login, name="verify_login"),
     path("logout/", LogoutView.as_view(next_page="login"), name="logout"),
 ]

@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 from django.test import TestCase
 
+from apps.carriers.models import CarrierGeneralSettings
 from apps.clients.models import Client
 from apps.imports.models import ExternalDataFile, ProductSourceRow
 from apps.imports.services.product_dimensions import (
@@ -72,6 +73,21 @@ class ProductDimensionFallbackTests(TestCase):
             (Decimal('1.2'), Decimal('0'), Decimal('0.35'), 'PRIMARY_PARTIAL', False),
         )
 
+    def test_only_customers_using_the_general_default_follow_global_changes(self):
+        inherited = Client(code='NEW', name='New account')
+        sth = Client(code='STH', dimension_fallback_source='OUTER')
+        base_bikes = Client(code='BAB', dimension_fallback_source='NONE')
+        source = self.source(raw={
+            'outer_l': 4700, 'outer_w': 750, 'outer_h': 1050,
+            'inner_l': 1200, 'inner_w': 800, 'inner_h': 350,
+        })
+
+        self.assertEqual(resolve_product_dimensions(source, inherited)[3:], ('PRIMARY_MISSING', False))
+        CarrierGeneralSettings.objects.filter(pk=1).update(dimension_fallback_source='INNER')
+        self.assertEqual(resolve_product_dimensions(source, inherited)[3:], ('INNER', True))
+        self.assertEqual(resolve_product_dimensions(source, sth)[3:], ('OUTER', True))
+        self.assertEqual(resolve_product_dimensions(source, base_bikes)[3:], ('PRIMARY_MISSING', False))
+
     def test_inner_piece_and_missing_configuration_are_explicit(self):
         raw = {
             'inner_l': 1000, 'inner_w': 600, 'inner_h': 300,
@@ -133,7 +149,7 @@ class ProductDimensionFallbackTests(TestCase):
         )
         self.assertEqual(new_product_warnings(row, client), [])
 
-    def test_product_warning_uses_client_confirmation_factor(self):
+    def test_product_warning_uses_shared_confirmation_factor(self):
         client = Client.objects.create(
             code='RULE', name='Rule Client', cubic_dimension_confirmation_factor='2',
         )
@@ -154,10 +170,15 @@ class ProductDimensionFallbackTests(TestCase):
             },
         }
 
+        self.assertEqual(new_product_warnings(row, client), [])
+        CarrierGeneralSettings.objects.filter(pk=1).update(cubic_dimension_confirmation_factor=2)
+        other_client = Client.objects.create(code='OTHER', name='Other Client')
+        warnings = new_product_warnings(row, client)
+        self.assertEqual(new_product_warnings(row, other_client), warnings)
         self.assertIn(
             'Product dimensions and cubic volume differ by a factor of 2 or more; '
             'Steadfast Contact Center or Customer Service confirmation is required.',
-            new_product_warnings(row, client),
+            warnings,
         )
 
     def test_outer_fallback_does_not_hide_zero_weight_or_cubic(self):

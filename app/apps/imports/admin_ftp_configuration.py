@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+from collections import defaultdict
+from copy import deepcopy
 from datetime import datetime, timedelta
 from math import ceil
 
 from django import forms
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
+from django.db.models import Q
 from django.http import Http404, JsonResponse
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
@@ -18,18 +21,26 @@ from apps.authentication_gateway.services import (
     allowed_clients_for,
     is_django_administrator,
 )
-from apps.clients.models import Client
+from apps.audit.models import AuditEvent
+from apps.clients.models import Client, Customer
+from apps.imports.admin_ftp_cleanup import ftp_cleanup_view
 from apps.imports.models import (
     ExternalDataFile, FtpImportConfiguration, FtpImportSchedule,
     ProductMaster, StockMaster,
 )
-from apps.imports.services.ftp_automation import next_configuration_check, process_ftp_configuration
+from apps.imports.services.ftp_automation import (
+    next_configuration_check, process_ftp_configuration, shared_ftp_configurations,
+)
+from apps.imports.services.rate_source_load import SUPPORTED_CLIENT
 from apps.imports.services.ftp_inbox import ftp_uploaded_data_root
 from apps.imports.services.ratecard_operational import get_operational_pair
+from apps.products.models import Product
 from config.admin_widgets import NumericUnitAdminMixin, NumericUnitNumberInput
 
 
+CUSTOMERS_FTP_CHOICE = ('CUSTOMERS|customers.xls', 'Customers — customers.xls')
 FTP_FILE_CHOICES = (
+    CUSTOMERS_FTP_CHOICE,
     ('PRODUCTS|products.xls', 'Products — products.xls'),
     ('STOCK|stock.xls', 'Stock — stock.xls'),
     ('FUEL|fuel.xls', 'Fuel — fuel.xls'),
@@ -39,6 +50,7 @@ FTP_FILE_CHOICES = (
 )
 
 FTP_UPLOAD_DEFINITIONS = {
+    'customers': {'file_type': 'CUSTOMERS', 'filename': 'customers.xls'},
     'products': {
         'file_type': 'PRODUCTS',
         'filename': 'products.xls',
@@ -96,6 +108,9 @@ class FtpImportScheduleForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields['retry_minutes'].help_text = (
+            'Interval between automatic FTP checks after the scheduled start time.'
+        )
         self.fields['run_time'].help_text = (
             'Adelaide time. A saved schedule change starts today if today is enabled '
             'and the time is still ahead. Otherwise it starts on the next enabled day.'
@@ -109,7 +124,7 @@ class FtpImportScheduleForm(forms.ModelForm):
             ).values_list('file_type', 'filename')
         }
         self.initial['enabled_files'] = [
-            key for key, _label in FTP_FILE_CHOICES if key in enabled
+            key for key, _label in self.fields['enabled_files'].choices if key in enabled
         ]
 
     def clean(self):
@@ -159,6 +174,11 @@ class FtpImportScheduleAdmin(admin.ModelAdmin):
     def get_urls(self):
         custom_urls = [
             path(
+                'cleanup/',
+                self.admin_site.admin_view(self.cleanup_view),
+                name='imports_ftpimportschedule_cleanup',
+            ),
+            path(
                 'check-inbox-now/',
                 self.admin_site.admin_view(self.check_inbox_now_view),
                 name='imports_ftpimportschedule_check_inbox_now',
@@ -176,6 +196,9 @@ class FtpImportScheduleAdmin(admin.ModelAdmin):
         ]
         return custom_urls + super().get_urls()
 
+    def cleanup_view(self, request):
+        return ftp_cleanup_view(request, self.admin_site)
+
     def changelist_view(self, request, extra_context=None):
         """The Import Centre is a singleton, so skip the intermediate list."""
         schedule = FtpImportSchedule.objects.order_by('pk').first()
@@ -190,6 +213,24 @@ class FtpImportScheduleAdmin(admin.ModelAdmin):
             return allowed_clients_for(request.user).filter(active=True)
         except CalculatorAccessDenied:
             return Client.objects.none()
+
+    def get_form(self, request, obj=None, **kwargs):
+        form = super().get_form(request, obj, **kwargs)
+        if not is_django_administrator(request.user) and 'enabled_files' in form.base_fields:
+            enabled_files = deepcopy(form.base_fields['enabled_files'])
+            enabled_files.choices = [
+                choice for choice in FTP_FILE_CHOICES if choice != CUSTOMERS_FTP_CHOICE
+            ]
+            form.base_fields['enabled_files'] = enabled_files
+        return form
+
+    def _shared_configurations(self, request):
+        allowed = set(self._clients(request).values_list('pk', flat=True))
+        return {
+            key: config for key, config in shared_ftp_configurations().items()
+            if config.client_id in allowed
+            and (key != 'CUSTOMERS' or is_django_administrator(request.user))
+        }
 
     @staticmethod
     def _has_active_product_apply(external_file):
@@ -208,6 +249,20 @@ class FtpImportScheduleAdmin(admin.ModelAdmin):
         """Describe real calculator use, independently from schedule/import status."""
         snapshots = list(file_snapshots)
         latest = snapshots[0] if snapshots else None
+
+        if file_type == 'CUSTOMERS':
+            imported = max(
+                (item.last_imported_at for item in snapshots if item.last_imported_at),
+                default=None,
+            )
+            return {
+                'label': 'Imported' if imported else 'No FTP import yet',
+                'tone': 'operational' if imported else 'reference',
+                'detail': (
+                    f'Last imported {timezone.localtime(imported):%d %b %Y %H:%M}.'
+                    if imported else ''
+                ),
+            }
 
         if file_type == 'STOCK':
             master = StockMaster.objects.filter(status='VALIDATED').first()
@@ -300,7 +355,13 @@ class FtpImportScheduleAdmin(admin.ModelAdmin):
                 'detail': detail,
             }
 
-        active = next((item for item in snapshots if item.status == 'ACTIVE'), None)
+        active = None
+        if file_type == 'FUEL':
+            active = next((
+                item for item in snapshots
+                if item.status == 'ACTIVE' and (item.import_summary or {}).get('shared_ftp')
+            ), None)
+        active = active or next((item for item in snapshots if item.status == 'ACTIVE'), None)
         if active:
             label = 'In use (add-only)' if file_type == 'SUBURBS' else 'In use'
             detail = (
@@ -437,17 +498,39 @@ class FtpImportScheduleAdmin(admin.ModelAdmin):
             processed_at = timezone.localtime(
                 max(item.last_checked_at for item in active_configurations),
             )
+            product_review_message = next((
+                item.last_snapshot.import_summary.get('ftp_apply_message')
+                for item in active_configurations
+                if item.file_type == 'PRODUCTS' and item.last_snapshot_id
+                and item.last_snapshot.import_summary.get('ftp_product_partial_apply')
+                and item.last_snapshot.import_summary.get('customer_review')
+            ), None)
+            label = 'Completed — unchanged' if unchanged else 'Completed'
+            if product_review_message:
+                label = 'Completed with products to review'
+            customer_snapshot = next((
+                item.last_snapshot for item in active_configurations
+                if item.file_type == 'CUSTOMERS' and item.last_snapshot_id
+            ), None)
+            customer_detail = ''
+            if customer_snapshot:
+                if customer_snapshot.last_imported_at:
+                    label = 'Customers imported'
+                    customer_detail = customer_snapshot.import_summary.get('ftp_apply_message', '')
+                else:
+                    label = 'Ready to import'
+                    customer_detail = 'Use Process from FTP to validate and import the file.'
             return {
                 **common,
                 'code': 'completed',
-                'label': 'Completed — unchanged' if unchanged else 'Completed',
-                'detail': (
+                'label': label,
+                'detail': product_review_message or customer_detail or (
                     'This uploaded file was already processed; no new snapshot was needed.'
                     if unchanged else 'This uploaded file was processed successfully.'
                 ),
                 'processed_at': processed_at.isoformat(),
                 'processed_at_display': processed_at.strftime('%a %d %b %Y, %H:%M:%S %Z'),
-                'tone': 'success',
+                'tone': 'warning' if product_review_message else 'success',
                 'can_process': True,
             }
 
@@ -468,35 +551,29 @@ class FtpImportScheduleAdmin(admin.ModelAdmin):
         ftp_root = ftp_uploaded_data_root()
         schedule = FtpImportSchedule.objects.first()
         now = timezone.now()
-        configurations = FtpImportConfiguration.objects.filter(client__in=clients)
+        configurations = self._shared_configurations(request)
         snapshots = ExternalDataFile.objects.filter(client__in=clients)
         rows = []
         for value, label in FTP_FILE_CHOICES:
             file_type, filename = value.split('|', 1)
-            file_configurations = configurations.filter(
-                file_type=file_type,
-                filename=filename,
+            if file_type == 'CUSTOMERS' and not is_django_administrator(request.user):
+                continue
+            configuration = configurations.get(file_type)
+            next_check_at = (
+                next_configuration_check(configuration, schedule=schedule, now=now)
+                if configuration else None
             )
-            configuration_list = list(file_configurations)
-            active_count = sum(item.active for item in configuration_list)
-            check_times = (
-                next_configuration_check(item, schedule=schedule, now=now)
-                for item in configuration_list
+            ftp_status = self._ftp_file_status(filename, [configuration] if configuration else [])
+            file_snapshots = snapshots.filter(file_type=file_type).order_by('-uploaded_at', '-pk')
+            latest_snapshot = (
+                file_snapshots.filter(source_method='FTP_DROP', client_id=configuration.client_id).first()
+                if configuration else file_snapshots.first()
             )
-            next_check_at = min(
-                (check_at for check_at in check_times if check_at is not None),
-                default=None,
-            )
-            latest_configuration = max(
-                configuration_list,
-                key=lambda item: (item.last_checked_at or item.updated_at, item.pk),
-                default=None,
-            )
-            ftp_status = self._ftp_file_status(filename, configuration_list)
-            file_snapshots = snapshots.filter(file_type=file_type).order_by(
-                '-uploaded_at', '-pk',
-            )
-            latest_snapshot = file_snapshots.first()
+            if (
+                configuration and configuration.last_snapshot_id
+                and file_snapshots.filter(pk=configuration.last_snapshot_id).exists()
+            ):
+                latest_snapshot = configuration.last_snapshot
             operational = self._operational_state(file_type, file_snapshots)
             global_master = None
             global_admin_name = ''
@@ -515,22 +592,21 @@ class FtpImportScheduleAdmin(admin.ModelAdmin):
                     (ftp_root / filename).stat().st_size
                     if (ftp_root / filename).is_file() else 0
                 ),
-                'enabled': bool(schedule and schedule.active and active_count),
+                'enabled': bool(schedule and schedule.active and configuration),
                 'next_check_at': next_check_at,
                 'check_due': next_check_at is not None and next_check_at <= now,
                 'ftp_status': ftp_status,
-                'active_client_count': active_count,
                 'last_status': (
-                    latest_configuration.get_last_status_display()
-                    if latest_configuration else 'Never checked'
+                    configuration.get_last_status_display()
+                    if configuration else 'Never checked'
                 ),
                 'last_checked_at': (
-                    latest_configuration.last_checked_at
-                    if latest_configuration else None
+                    configuration.last_checked_at
+                    if configuration else None
                 ),
                 'last_message': (
-                    latest_configuration.last_message
-                    if latest_configuration else ''
+                    configuration.last_message
+                    if configuration else ''
                 ),
                 'latest_snapshot': latest_snapshot,
                 'operational': operational,
@@ -563,31 +639,122 @@ class FtpImportScheduleAdmin(admin.ModelAdmin):
         definition = FTP_UPLOAD_DEFINITIONS.get(file_key)
         if definition is None:
             raise Http404
+        if definition['file_type'] == 'CUSTOMERS' and not is_django_administrator(request.user):
+            raise PermissionDenied
         if not self._has_run_permission(request):
             raise PermissionDenied('Missing permission to view FTP import status.')
 
-        configurations = list(FtpImportConfiguration.objects.filter(
-            client__in=self._clients(request),
-            file_type=definition['file_type'],
-            filename=definition['filename'],
-        ))
+        configuration = self._shared_configurations(request).get(definition['file_type'])
+        configurations = [configuration] if configuration else []
         return JsonResponse(
             self._ftp_file_status(definition['filename'], configurations)
         )
+
+    def _recent_imports(self, request):
+        limit = 10
+        clients = self._clients(request)
+        files = ExternalDataFile.objects.filter(client__in=clients).select_related('client')
+        if not is_django_administrator(request.user):
+            files = files.exclude(file_type='CUSTOMERS')
+        recent_files = files.exclude(
+            source_method='COMMAND', import_summary__correction_validations__isnull=False,
+        )
+        entries = [
+            {
+                'uploaded_at': item.uploaded_at,
+                'customer': 'All customers' if (
+                    item.source_method == 'FTP_DROP' and item.file_type in FTP_UPLOAD_KEY_BY_TYPE
+                ) else item.client.code,
+                'filename': item.original_filename,
+                'source': item.get_source_method_display(),
+                'status': item.get_status_display(),
+                'rows_validated': None,
+                'review_url': reverse('admin:imports_externaldatafile_change', args=[item.pk]),
+            }
+            for item in recent_files.order_by('-uploaded_at', '-pk')[:limit]
+        ]
+        if not is_django_administrator(request.user):
+            return entries
+
+        customers = dict(Customer.objects.filter(
+            linked_client__in=clients, is_special=False,
+        ).values_list('code', 'linked_client_id'))
+        validations = list(AuditEvent.objects.filter(
+            Q(client__in=clients) | Q(client__isnull=True, metadata__filename__isnull=True),
+            event_type='PRODUCT_MASTER_CORRECTION_VALIDATED', metadata__customer__in=list(customers),
+        ).order_by('-created_at', '-pk')[:limit])
+        uploads = AuditEvent.objects.filter(event_type='PRODUCT_MASTER_UPLOADED').order_by(
+            '-created_at', '-pk',
+        ).values_list('metadata', flat=True)[:limit]
+        upload_ids = [metadata['product_master_id'] for metadata in uploads]
+        master_ids = {event.metadata['master_id'] for event in validations}
+        masters = ProductMaster.objects.in_bulk(master_ids.union(upload_ids))
+        applied = self._applied_correction_rows(files, master_ids, validations)
+
+        for event in validations:
+            metadata = event.metadata
+            client_id = customers[metadata['customer']]
+            if event.client_id is not None and event.client_id != client_id:
+                continue
+            master = masters.get(metadata['master_id'])
+            row_count = metadata['rows']
+            applied_count = applied.get(event.pk, 0)
+            if not metadata.get('filename'):
+                status = 'Validated · Application status unavailable'
+            elif applied_count == 0:
+                status = 'Validated · Pending application'
+            elif applied_count < row_count:
+                status = f'Partially applied ({applied_count} of {row_count})'
+            else:
+                status = 'Applied'
+            entries.append({
+                'uploaded_at': event.created_at, 'customer': metadata['customer'],
+                'filename': metadata.get('filename', 'products.xls'), 'source': 'Product correction',
+                'status': status, 'rows_validated': row_count,
+                'review_url': reverse(
+                    'admin:imports_productmaster_compare', args=[master.pk, client_id],
+                ) if master and master.status == 'VALIDATED' else None,
+            })
+        for master_id in upload_ids:
+            master = masters.get(master_id)
+            if master:
+                entries.append({
+                    'uploaded_at': master.uploaded_at, 'customer': 'All customers',
+                    'filename': master.original_filename, 'source': 'Manual upload',
+                    'status': master.get_status_display(), 'rows_validated': None,
+                    'review_url': reverse('admin:imports_productmaster_change', args=[master.pk]),
+                })
+        return sorted(entries, key=lambda entry: entry['uploaded_at'], reverse=True)[:limit]
+
+    @staticmethod
+    def _applied_correction_rows(files, master_ids, validations):
+        validation_ids = {event.pk for event in validations if event.metadata.get('filename')}
+        if not validation_ids:
+            return {}
+        applied_products = defaultdict(set)
+        for summary in files.filter(
+            file_type='PRODUCTS', import_summary__product_master_id__in=master_ids,
+            import_summary__correction_validations__isnull=False,
+        ).values_list('import_summary', flat=True):
+            validation_by_sku = summary['correction_validations']
+            for batch in summary.get('product_reconciliation_apply_batches', []):
+                if batch.get('rolled_back_at'):
+                    continue
+                for change in batch['changes']:
+                    validation_id = validation_by_sku.get(change['sku'])
+                    if validation_id in validation_ids and change['operation'] == 'CREATE':
+                        applied_products[validation_id].add(change['after']['id'])
+        product_ids = set().union(*applied_products.values())
+        existing_products = set(Product.objects.filter(pk__in=product_ids).values_list('pk', flat=True))
+        return {event_id: len(ids & existing_products) for event_id, ids in applied_products.items()}
 
     def changeform_view(self, request, object_id=None, form_url='', extra_context=None):
         context = dict(extra_context or {})
         ftp_root = ftp_uploaded_data_root()
         context.update({
             'file_rows': self._file_rows(request),
-            'recent_imports': ExternalDataFile.objects.filter(
-                client__in=self._clients(request),
-            ).select_related('client').order_by('-uploaded_at', '-pk')[:10],
-            'check_inbox_url': reverse(
-                'admin:imports_ftpimportschedule_check_inbox_now',
-            ),
+            'recent_imports': self._recent_imports(request),
             'import_history_url': reverse('admin:imports_externaldatafile_changelist'),
-            'show_customer_imports': is_django_administrator(request.user),
             'title': 'Import Centre',
             'ftp_inbox_path': str(ftp_root),
             'ftp_inbox_available': ftp_root.exists() and ftp_root.is_dir(),
@@ -622,26 +789,20 @@ class FtpImportScheduleAdmin(admin.ModelAdmin):
             for value in form.cleaned_data.get('enabled_files', [])
         }
         clients = Client.objects.filter(active=True)
-        configurations = FtpImportConfiguration.objects.filter(client__in=clients)
+        default_owner = clients.filter(code__iexact=SUPPORTED_CLIENT).first() or clients.order_by('pk').first()
+        existing = shared_ftp_configurations()
+        configurations = FtpImportConfiguration.objects.filter(client__in=clients, active=True)
+        if not is_django_administrator(request.user):
+            configurations = configurations.exclude(file_type='CUSTOMERS')
         configurations.update(active=False)
-
-        for client in clients:
-            for file_type, filename in selected:
+        if default_owner:
+            for file_type, filename in sorted(selected):
+                owner = existing[file_type].client if file_type in existing else default_owner
                 FtpImportConfiguration.objects.update_or_create(
-                    client=client,
-                    filename=filename,
-                    defaults={
-                        'file_type': file_type,
-                        'active': True,
-                    },
+                    client=owner, filename=filename,
+                    defaults={'file_type': file_type, 'active': True},
                 )
-
-        self.message_user(
-            request,
-            f'{len(selected)} file(s) selected for '
-            f'{clients.count()} active client(s).',
-            level=messages.SUCCESS,
-        )
+        self.message_user(request, f'{len(selected)} shared FTP file(s) selected.', level=messages.SUCCESS)
 
     def _has_run_permission(self, request):
         return request.user.is_superuser or request.user.has_perm(
@@ -676,10 +837,7 @@ class FtpImportScheduleAdmin(admin.ModelAdmin):
         if not self._has_run_permission(request):
             raise PermissionDenied('Missing permission to run FTP imports.')
 
-        configurations = FtpImportConfiguration.objects.filter(
-            client__in=self._clients(request),
-            active=True,
-        ).order_by('client__code', 'filename')
+        configurations = self._shared_configurations(request).values()
         totals = {
             'NEW_SNAPSHOT': 0,
             'UNCHANGED': 0,
@@ -720,15 +878,14 @@ class FtpImportScheduleAdmin(admin.ModelAdmin):
         definition = FTP_UPLOAD_DEFINITIONS.get(file_key)
         if definition is None:
             raise Http404
+        if definition['file_type'] == 'CUSTOMERS' and not is_django_administrator(request.user):
+            raise PermissionDenied
         if not self._has_run_permission(request):
             raise PermissionDenied('Missing permission to run FTP imports.')
 
-        configurations = FtpImportConfiguration.objects.filter(
-            client__in=self._clients(request),
-            active=True,
-            file_type=definition['file_type'],
-            filename=definition['filename'],
-        ).order_by('client__code', 'pk')
+        configuration = self._shared_configurations(request).get(definition['file_type'])
+        configurations = [configuration] if configuration else []
+        is_customer_import = definition['file_type'] == 'CUSTOMERS'
 
         if request.method == 'POST':
             totals = {
@@ -746,6 +903,7 @@ class FtpImportScheduleAdmin(admin.ModelAdmin):
                     request=request,
                     trigger='MANUAL',
                     force=True,
+                    **({'apply_customers_now': True} if is_customer_import else {}),
                 )
                 results.append(result)
                 totals[result['status']] = totals.get(result['status'], 0) + 1
@@ -762,18 +920,15 @@ class FtpImportScheduleAdmin(admin.ModelAdmin):
             else:
                 details = self._result_messages(results)
                 if totals['WAITING'] or totals['ERROR']:
-                    completely_processed = totals['NEW_SNAPSHOT'] + totals['UNCHANGED']
-                    if completely_processed:
-                        message = (
-                            f'{definition["filename"]} could not be processed for every '
-                            'enabled mapping.'
-                        )
-                    else:
-                        message = f'{definition["filename"]} was not imported.'
+                    message = f'{definition["filename"]} was not imported.'
                     if details:
                         message = f'{message} {" ".join(details)}'
                     schedule = FtpImportSchedule.objects.order_by('pk').first()
                     message = f'{message} {self._retry_guidance(schedule)}'
+                elif is_customer_import and results[0].get('applied'):
+                    message = results[0]['message']
+                elif is_customer_import and totals['UNCHANGED']:
+                    message = 'This customer file was already imported.'
                 elif totals['NEW_SNAPSHOT']:
                     message = (
                         f'{definition["filename"]}: {totals["NEW_SNAPSHOT"]} new '
@@ -798,7 +953,7 @@ class FtpImportScheduleAdmin(admin.ModelAdmin):
                 (result for result in results if result.get('external_file_id')),
                 None,
             )
-            if successful:
+            if successful and not is_customer_import:
                 if successful.get('product_master_id'):
                     schedule = FtpImportSchedule.objects.order_by('pk').first()
                     return redirect(
@@ -824,8 +979,9 @@ class FtpImportScheduleAdmin(admin.ModelAdmin):
             'opts': self.model._meta,
             'title': f'Process from FTP — {definition["filename"]}',
             'filename': definition['filename'],
+            'is_customer_import': is_customer_import,
             'file_type': definition['file_type'],
-            'is_enabled': configurations.exists(),
+            'is_enabled': bool(configurations),
             'back_url': reverse('admin:imports_ftpimportschedule_changelist'),
         }
         return TemplateResponse(
@@ -897,8 +1053,8 @@ class FtpImportConfigurationAdmin(NumericUnitAdminMixin, admin.ModelAdmin):
                     'updated_at',
                 ),
                 'description': (
-                    'Registration creates an immutable Django snapshot only. It does not activate or replace '
-                    'operational Products, Fuel, Rates, Zones, Stock, or Suburbs.'
+                    'Scheduled checks validate and apply valid FTP files. '
+                    'Manual checks register snapshots for review.'
                 ),
             },
         ),
@@ -920,7 +1076,10 @@ class FtpImportConfigurationAdmin(NumericUnitAdminMixin, admin.ModelAdmin):
         queryset = super().get_queryset(request)
         if request.user.is_superuser:
             return queryset
-        return queryset.filter(client__in=self._clients(request))
+        queryset = queryset.filter(client__in=self._clients(request))
+        if not is_django_administrator(request.user):
+            queryset = queryset.exclude(file_type='CUSTOMERS')
+        return queryset
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         if db_field.name == 'client':
@@ -928,6 +1087,8 @@ class FtpImportConfigurationAdmin(NumericUnitAdminMixin, admin.ModelAdmin):
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
     def save_model(self, request, obj, form, change):
+        if obj.file_type == 'CUSTOMERS' and not is_django_administrator(request.user):
+            raise PermissionDenied
         if not self._clients(request).filter(pk=obj.client_id).exists():
             raise PermissionDenied('This Client is not authorised for the current user.')
         super().save_model(request, obj, form, change)
@@ -952,7 +1113,10 @@ class FtpImportConfigurationAdmin(NumericUnitAdminMixin, admin.ModelAdmin):
         permissions=['run_ftp_import_configuration'],
     )
     def run_selected_now(self, request, queryset):
-        queryset = self.get_queryset(request).filter(active=True)
+        accessible_ids = set(self.get_queryset(request).values_list('pk', flat=True))
+        configurations = (
+            config for config in shared_ftp_configurations().values() if config.pk in accessible_ids
+        )
         totals = {
             'NEW_SNAPSHOT': 0,
             'UNCHANGED': 0,
@@ -960,7 +1124,7 @@ class FtpImportConfigurationAdmin(NumericUnitAdminMixin, admin.ModelAdmin):
             'ERROR': 0,
             'SKIPPED': 0,
         }
-        for configuration in queryset:
+        for configuration in configurations:
             result = process_ftp_configuration(
                 configuration.pk,
                 actor=request.user,

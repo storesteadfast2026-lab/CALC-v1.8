@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orígenes de despacho · 3 mockups</title>
+<style>
+:root{font-family:"Segoe UI",system-ui,sans-serif;color:#172923;background:#edf2ed;--paper:#fff;--line:#d9e3db;--muted:#52665a;--green:#195640;--soft:#eaf5ed;--amber:#ffdea0}*{box-sizing:border-box}body{margin:0}button,select,input{font:inherit}button,select{cursor:pointer}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #c58417;outline-offset:3px}button,select,input[type=search]{border:1px solid #aabdb0;border-radius:8px;background:white;color:#172923;padding:.55rem .75rem}button:hover{background:var(--soft)}h1,h2,h3,p{margin:0}p{line-height:1.55}.top{background:#112c23;color:#f8fff9;padding:28px max(20px,calc((100% - 1180px)/2)) 40px}.brand{color:#b5d9c3;font-size:.78rem;letter-spacing:.12em;text-transform:uppercase;font-weight:700;margin-bottom:30px}.top h1{font-size:clamp(2.35rem,6vw,4.25rem);line-height:1;letter-spacing:-.065em;margin-bottom:13px}.top p{color:#cedfd4;max-width:650px}.shell{max-width:1220px;margin:auto;padding:22px 20px 44px}.choices{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px}.choice{text-align:left;padding:14px 17px;min-height:72px;background:#f8fbf8}.choice b,.choice span{display:block}.choice span{font-size:.84rem;margin-top:3px}.choice[aria-pressed=true]{background:var(--green);color:white;border-color:var(--green)}.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(265px,335px);gap:16px;align-items:start}.card{background:var(--paper);border:1px solid var(--line);border-radius:17px;overflow:hidden}.head,.area{padding:20px}.head{border-bottom:1px solid var(--line)}.head p,.muted,small{color:var(--muted)}.head p{margin-top:5px}.head h2{font-size:1.47rem;letter-spacing:-.035em}.area>*+*{margin-top:14px}.bar{padding:12px;border-radius:10px;background:var(--soft);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.bar select{max-width:100%}label.caption{display:block;font-size:.83rem;font-weight:700;margin-bottom:5px}.stack{display:grid;gap:6px}.toolbar{display:flex;align-items:end;justify-content:space-between;gap:10px;flex-wrap:wrap}.toolbar input{width:min(100%,18rem)}.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;text-align:left;font-size:.92rem}th,td{padding:12px 8px;border-bottom:1px solid var(--line)}th{color:#43574b;font-size:.79rem;text-transform:uppercase;letter-spacing:.035em}td select{max-width:100%;min-width:9em}.tag{display:inline-block;color:#194a37;background:#e6f2e9;border-radius:20px;padding:3px 9px;font-size:.76rem;font-weight:700;white-space:nowrap}.tag.alt{background:#fff1d7;color:#594013}.depots,.profiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.depot{text-align:left;padding:12px;min-height:84px}.depot strong,.depot small{display:block}.depot[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--green);background:var(--soft)}.profile{border:1px solid var(--line);border-radius:10px;padding:12px;background:#f7faf7}.profile span{display:block;margin-top:5px}.actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.primary{background:var(--green);color:#fff;border-color:var(--green)}.primary:hover{background:#104231}.origin-card{padding:14px;border-radius:10px;background:var(--soft);border:1px solid #c9e2cf}.origin-card strong{display:block;font-size:1.15rem}.preview .head{background:#e4eee6}.preview .area select{width:100%}.preview .control label{display:block;font-size:.82rem;font-weight:700;margin-bottom:5px}.note{font-size:.85rem}.footer{margin:18px 3px 0;color:var(--muted);font-size:.86rem}.empty{padding:14px 8px;color:var(--muted)}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}@media(max-width:800px){.layout{grid-template-columns:1fr}.top{padding-bottom:28px}}@media(max-width:560px){.shell{padding:14px 12px}.head,.area{padding:14px}.choices{gap:6px}.choice{min-height:66px;padding:8px;font-size:.85rem}.choice span{display:none}.depots,.profiles{grid-template-columns:1fr}.depot{min-height:0}td,th{padding:9px 5px}}
+</style></head>
+<body>
+<header class="top"><div class="brand">Freight Calculator / Diseño de administración</div><h1>Orígenes de despacho</h1><p>Tres formas de asignar pocos depósitos a muchos clientes y abrir la calculadora con el origen listo.</p></header>
+<main class="shell">
+<nav class="choices" aria-label="Elegir mockup">
+<button type="button" class="choice" data-mode="base" aria-pressed="true"><b>Base y excepciones</b><span>Una regla general y una lista breve</span></button>
+<button type="button" class="choice" data-mode="depot" aria-pressed="false"><b>Mapa por depósito</b><span>Asignación en lote desde cada sede</span></button>
+<button type="button" class="choice" data-mode="profiles" aria-pressed="false"><b>Perfiles de despacho</b><span>Una regla reutilizable por varios clientes</span></button>
+</nav>
+<div class="layout"><section class="card" id="admin" aria-label="Administración de orígenes"></section><aside class="card preview" id="preview" aria-label="Vista previa de la calculadora"></aside></div>
+<p class="footer">Datos de demostración. Las asignaciones solo cambian en esta página y la vista previa simula la apertura de la calculadora.</p>
+</main>
+<script>
+const origins = {wood:'Woodville North',syd:'Sídney',bris:'Brisbane'};
+const locations = {wood:'Australia Meridional',syd:'Nueva Gales del Sur',bris:'Queensland'};
+const ids = Object.keys(origins);
+const clients = [{id:'BAB',name:'Base Bikes'},{id:'ARL',name:'Arlec'},{id:'STH',name:'Nexion Oceania'},{id:'DEMO',name:'Cliente de muestra'}];
+const profiles = {local:{name:'Despacho local',list:['wood']},east:{name:'Costa este',list:['syd','bris']},mixed:{name:'Despacho flexible',list:['wood','syd','bris']}};
+const modeDefaults = {base:{query:'',standard:'wood',exceptions:{STH:'syd'}},depot:{query:'',focus:'wood',selection:new Set(),customers:{BAB:['wood'],ARL:['wood'],STH:['syd','bris'],DEMO:['wood','bris']}},profiles:{query:'',customers:{BAB:'local',ARL:'local',STH:'east',DEMO:'mixed'}}};
+let currentMode='base';
+let previewClient='BAB';
+let chosenOrigin='';
+const admin=document.querySelector('#admin');
+const preview=document.querySelector('#preview');
+const modeButtons=[...document.querySelectorAll('[data-mode]')];
+const option=(value,label,selected)=>'<option value="'+value+'"'+(selected?' selected':'')+'>'+label+'</option>';
+function head(title, description){return '<div class="head"><h2>'+title+'</h2><p>'+description+'</p></div>';}
+function originOptions(selected, values=ids){return values.map(id=>option(id,origins[id],id===selected)).join('');}
+function search(){return '<div class="toolbar"><label><span class="caption">Buscar clientes</span><input id="query" type="search" placeholder="Código o nombre"></label><small id="results"></small></div>';}
+function customersFound(){const query=modeDefaults[currentMode].query.trim().toLowerCase();return clients.filter(c=>(c.id+' '+c.name).toLowerCase().includes(query));}
+function originsFor(client){
+  const state=modeDefaults[currentMode];
+  if(currentMode==='base')return [state.exceptions[client]||state.standard];
+  if(currentMode==='depot')return state.customers[client];
+  return profiles[state.customers[client]].list;
+}
+function renderRows(){
+  const list=customersFound();
+  const state=modeDefaults[currentMode];
+  admin.querySelector('#results').textContent=list.length+(list.length===1?' cliente':' clientes');
+  admin.querySelector('#rows').innerHTML=list.map(c=>{
+    const route=originsFor(c.id);
+    const first='<td><strong>'+c.id+'</strong><br><small>'+c.name+'</small></td>';
+    if(currentMode==='base'){
+      const override=state.exceptions[c.id];
+      return '<tr>'+first+'<td><select aria-label="Origen de '+c.id+'" data-exception="'+c.id+'">'+option('', 'Heredar '+origins[state.standard], !override)+originOptions(override)+'</select></td><td><span class="tag '+(override?'alt':'')+'">'+(override?'Excepción':'Base común')+'</span></td></tr>';
+    }
+    if(currentMode==='depot'){
+      return '<tr><td><input type="checkbox" aria-label="Seleccionar '+c.id+'" data-check="'+c.id+'" '+(state.selection.has(c.id)?'checked':'')+'></td>'+first+'<td>'+(route.includes(state.focus)?'<span class="tag">Asignado</span>':'<small>Sin asignar</small>')+'</td><td><select aria-label="Predeterminado de '+c.id+'" data-default="'+c.id+'">'+originOptions(route[0],route)+'</select></td></tr>';
+    }
+    return '<tr>'+first+'<td><select aria-label="Perfil de '+c.id+'" data-profile="'+c.id+'">'+Object.keys(profiles).map(k=>option(k,profiles[k].name,k===state.customers[c.id])).join('')+'</select></td><td>'+origins[route[0]]+'</td></tr>';
+  }).join('') || '<tr><td colspan="4" class="empty">No hay clientes que coincidan.</td></tr>';
+}
+function renderAdmin(){
+  const state=modeDefaults[currentMode];
+  if(currentMode==='base'){
+    admin.innerHTML=head('Una base para todos','Los clientes nuevos heredan el origen principal. Cambia solo los que despachan desde otro lugar.')+'<div class="area"><div class="bar"><strong>Origen general</strong><select id="standard" aria-label="Origen general">'+originOptions(state.standard)+'</select></div>'+search()+'<div class="scroll"><table><thead><tr><th>Cliente</th><th>Origen efectivo</th><th>Regla</th></tr></thead><tbody id="rows"></tbody></table></div></div>';
+  }else if(currentMode==='depot'){
+    const depots=ids.map(id=>'<button type="button" class="depot" data-depot="'+id+'" aria-pressed="'+(state.focus===id)+'"><strong>'+origins[id]+'</strong><small>'+clients.filter(c=>state.customers[c.id].includes(id)).length+' clientes asignados</small></button>').join('');
+    admin.innerHTML=head('Trabaja desde el depósito','Elige una sede y selecciona clientes para asignarla en lote. Cada cliente puede tener varias sedes y un solo origen predeterminado.')+'<div class="area"><div class="depots">'+depots+'</div>'+search()+'<div class="actions"><button class="primary" type="button" id="assign">Asignar sede</button><button type="button" id="set-default">Asignar como predeterminada</button><button type="button" id="remove">Quitar sede</button></div><p class="note muted" id="assignment-status" role="status"></p><div class="scroll"><table><thead><tr><th><input type="checkbox" id="visible" aria-label="Seleccionar todos los clientes filtrados"></th><th>Cliente</th><th>Esta sede</th><th>Predeterminado</th></tr></thead><tbody id="rows"></tbody></table></div></div>';
+  }else{
+    const cards=Object.entries(profiles).map(([key,profile])=>'<div class="profile"><strong>'+profile.name+'</strong><span><small>Predeterminado</small><br>'+origins[profile.list[0]]+'</span><span><small>'+ (profile.list.length>1?'Alternativas: '+profile.list.slice(1).map(id=>origins[id]).join(', '):'Una sola sede')+'</small></span><span class="tag">'+clients.filter(c=>state.customers[c.id]===key).length+' clientes</span></div>').join('');
+    admin.innerHTML=head('Asigna un perfil a cada cliente','Agrupa clientes que comparten el mismo origen predeterminado y las mismas alternativas.')+'<div class="area"><div class="profiles">'+cards+'</div>'+search()+'<div class="scroll"><table><thead><tr><th>Cliente</th><th>Perfil asignado</th><th>Predeterminado</th></tr></thead><tbody id="rows"></tbody></table></div></div>';
+  }
+  admin.querySelector('#query').value=state.query;
+  renderRows();
+  if(currentMode==='depot')syncSelection();
+}
+function syncSelection(){
+  const state=modeDefaults.depot;
+  const visible=customersFound();
+  const selected=visible.filter(c=>state.selection.has(c.id)).length;
+  const control=admin.querySelector('#visible');
+  control.checked=visible.length>0&&selected===visible.length;
+  control.indeterminate=selected>0&&selected<visible.length;
+  admin.querySelector('#assignment-status').textContent=state.selection.size+' seleccionados · '+origins[state.focus];
+}
+function renderPreview(){
+  const route=originsFor(previewClient);
+  const origin=route.includes(chosenOrigin)?chosenOrigin:route[0];
+  preview.innerHTML=head('Así abre la calculadora','El origen se aplica al elegir el cliente.')+'<div class="area"><div class="control"><label for="preview-client">Cliente</label><select id="preview-client">'+clients.map(c=>option(c.id,c.id+' — '+c.name,c.id===previewClient)).join('')+'</select></div>'+
+    (route.length===1
+      ? '<div class="origin-card"><small>Origen de despacho</small><strong>'+origins[origin]+'</strong><small>'+locations[origin]+'</small></div><p class="muted note">Este cliente tiene un solo origen. Aparece seleccionado automáticamente.</p>'
+      : '<div class="control"><label for="preview-origin">Origen de despacho</label><select id="preview-origin">'+route.map(id=>option(id,origins[id]+(id===route[0]?' (predeterminado)':''),id===origin)).join('')+'</select></div><div class="origin-card"><small>Esta cotización saldría desde</small><strong>'+origins[origin]+'</strong><small>'+locations[origin]+'</small></div><p class="muted note">Puedes elegir otro origen para esta cotización.</p>')+
+    '</div>';
+}
+function refresh(){chosenOrigin='';renderAdmin();renderPreview();}
+modeButtons.forEach(button=>button.addEventListener('click',()=>{
+  currentMode=button.dataset.mode;
+  modeButtons.forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+  refresh();
+}));
+admin.addEventListener('input',event=>{
+  if(event.target.id==='query'){modeDefaults[currentMode].query=event.target.value;renderRows();if(currentMode==='depot')syncSelection();}
+});
+admin.addEventListener('change',event=>{
+  const control=event.target;
+  const state=modeDefaults[currentMode];
+  if(control.id==='visible'){
+    customersFound().forEach(c=>control.checked?state.selection.add(c.id):state.selection.delete(c.id));
+    renderRows();syncSelection();return;
+  }
+  if(control.dataset.check){
+    control.checked?state.selection.add(control.dataset.check):state.selection.delete(control.dataset.check);
+    syncSelection();return;
+  }
+  const value=control.value;
+  if(control.id==='standard')state.standard=value;
+  if(control.dataset.exception){if(value)state.exceptions[control.dataset.exception]=value;else delete state.exceptions[control.dataset.exception];}
+  if(control.dataset.default){const client=control.dataset.default;state.customers[client]=[value,...state.customers[client].filter(id=>id!==value)];}
+  if(control.dataset.profile)state.customers[control.dataset.profile]=value;
+  refresh();
+});
+admin.addEventListener('click',event=>{
+ const button=event.target.closest('button');
+ if(!button||currentMode!=='depot')return;
+ const state=modeDefaults.depot;
+ if(button.dataset.depot){state.focus=button.dataset.depot;renderAdmin();return;}
+ if(!['assign','set-default','remove'].includes(button.id))return;
+ const ids=[...state.selection];
+ if(!ids.length){admin.querySelector('#assignment-status').textContent='Selecciona al menos un cliente.';return;}
+ let skipped=0;
+ ids.forEach(client=>{
+   const current=state.customers[client];
+   const others=current.filter(id=>id!==state.focus);
+   if(button.id==='remove'){
+     if(!others.length){skipped++;return;}
+     state.customers[client]=others;return;
+   }
+   if(button.id==='set-default'){state.customers[client]=[state.focus,...others];return;}
+   if(!current.includes(state.focus))state.customers[client]=[...current,state.focus];
+ });
+ refresh();
+ admin.querySelector('#assignment-status').textContent=skipped?'Se conservó la última sede de '+skipped+(skipped===1?' cliente.':' clientes.'):'Asignaciones actualizadas en este mockup.';
+});
+preview.addEventListener('change',event=>{
+ if(event.target.id==='preview-client'){previewClient=event.target.value;chosenOrigin='';renderPreview();document.querySelector('#preview-client').focus();}
+ if(event.target.id==='preview-origin'){chosenOrigin=event.target.value;renderPreview();document.querySelector('#preview-origin').focus();}
+});
+refresh();
+</script>
+</body>
+</html>

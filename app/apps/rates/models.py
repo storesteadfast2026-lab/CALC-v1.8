@@ -20,6 +20,7 @@ class FreightZone(models.Model):
     source_row = models.PositiveIntegerField(null=True, blank=True)
 
     class Meta:
+        verbose_name_plural = 'Zones'
         indexes = [models.Index(fields=['client', 'suburb', 'state']), models.Index(fields=['client', 'postcode'])]
 
     def save(self, *args, **kwargs):
@@ -91,12 +92,16 @@ class CarrierOverlengthBreak(models.Model):
             return
         if self.length_to_m is not None and self.length_to_m <= self.length_from_m:
             raise ValidationError('The end of the band must be greater than its start.')
+        if getattr(self, '_validate_overlap_in_workspace', False):
+            return
         others = CarrierOverlengthBreak.objects.filter(client=self.client, carrier=self.carrier).exclude(pk=self.pk)
         for other in others:
-            starts_before_it_ends = other.length_to_m is None or self.length_from_m < other.length_to_m
-            ends_after_it_starts = self.length_to_m is None or other.length_from_m < self.length_to_m
-            if starts_before_it_ends and ends_after_it_starts:
+            if self.overlaps(other):
                 raise ValidationError(f'This band overlaps band {other.tier}.')
+
+    def overlaps(self, other):
+        return ((other.length_to_m is None or self.length_from_m < other.length_to_m)
+                and (self.length_to_m is None or other.length_from_m < self.length_to_m))
 
     def __str__(self):
         return f'{self.client.code} {self.carrier.code} Overlength {self.tier}'

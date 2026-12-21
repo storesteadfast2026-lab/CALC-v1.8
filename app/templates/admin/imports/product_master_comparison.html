@@ -80,6 +80,20 @@
 </div>
 {% endif %}
 
+{% if correction_url %}
+<section class="recon-safe" aria-labelledby="master-correction-title">
+  <h2 id="master-correction-title">Correct blocked products</h2>
+  <p>Edit the blocked rows for {{ source.client.code }} in Excel. Keep the file name, sheet, headers, Customer and SKU. Upload the file here to validate before importing.</p>
+  <p><a class="button" href="{{ correction_url }}">Download {{ blocked_source_only_count }} blocked products (.xls)</a></p>
+  <form method="post" enctype="multipart/form-data" action="{{ correction_url }}">
+    {% csrf_token %}
+    <label for="corrected-master-file">Corrected products.xls</label>
+    <input id="corrected-master-file" name="original_file" type="file" accept=".xls" required>
+    <button class="button" type="submit">Upload and validate</button>
+  </form>
+</section>
+{% endif %}
+
 {% if preview_token %}
 <section aria-label="{% if preview_is_global %}Preview all eligible remaining Products{% else %}Preview current Product import stage{% endif %}">
   <h2>Preview import · {{ preview_rows|length }} proposed Products</h2>

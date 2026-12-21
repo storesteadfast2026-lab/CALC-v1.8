@@ -21,7 +21,7 @@
         <div id="loginForm">
             <h1 id="denied-title" class="auth-notice">ACCESS DENIED</h1>
             <div class="login-error" role="alert">
-                You do not have permission to access this page.
+                {{ access_message|default:"You do not have permission to access this page." }}
             </div>
             <a class="login-button" href="{% url 'login' %}">Return to login</a>
         </div>

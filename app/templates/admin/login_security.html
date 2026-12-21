@@ -1,0 +1,104 @@
+{% extends "admin/base_site.html" %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Home</a> &rsaquo;
+  <a href="{% url 'admin:auth_user_changelist' %}">Users</a> &rsaquo; Login &amp; Security
+</div>
+{% endblock %}
+
+{% block content %}
+<form method="post" class="login-security" style="max-width: 950px">
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  <fieldset class="module">
+    <h2>Password requirements by group</h2>
+    <div class="form-row" style="overflow-x: auto">
+      <p class="help">These rules apply when setting a new password. Use 0 for no minimum.</p>
+      {{ form.authenticator_groups.errors }}
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Access group</th>
+            {% for label in form.password_columns %}<th scope="col">{{ label }}</th>{% endfor %}
+            <th scope="col">Require authenticator</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for group, fields, authenticator in form.password_table_rows %}
+            <tr>
+              <th scope="row">{{ group }}</th>
+              {% for field in fields %}<td>{{ field.errors }}{{ field }}</td>{% endfor %}
+              <td>
+                <label class="visually-hidden" for="{{ authenticator.id_for_label }}">Require authenticator for {{ group }}</label>
+                {{ authenticator.tag }}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <p class="help">Sign-ins from an IP on the allowlist skip the authenticator. The blocklist still takes priority.</p>
+    </div>
+  </fieldset>
+  <fieldset class="module aligned">
+    <h2>IP access rules</h2>
+    <div class="form-row">
+      {{ form.ip_mode.errors }}
+      {{ form.ip_mode.label_tag }} {{ form.ip_mode }}
+      <div class="help">A blocklist match always blocks sign-in.</div>
+    </div>
+    <div class="form-row" style="display:flex; flex-wrap:wrap; gap:1.5rem">
+      <div>{{ form.allowlist.errors }}<strong>{{ form.allowlist.label }}</strong><br>{{ form.allowlist }}</div>
+      <div>{{ form.blocklist.errors }}<strong>{{ form.blocklist.label }}</strong><br>{{ form.blocklist }}</div>
+    </div>
+    <div class="form-row">
+      One IPv4 address, IPv6 address or CIDR range per line.
+      Current sign-in IP <strong>{{ current_ip|default_if_none:"Unavailable" }}</strong>.
+    </div>
+  </fieldset>
+  <fieldset class="module aligned">
+    <h2>Test an IP before saving</h2>
+    <div class="form-row">
+      {{ form.test_ip.errors }}
+      {{ form.test_ip.label_tag }} {{ form.test_ip }}
+      <button type="submit" name="test" class="button">Test IP</button>
+      {% if result %}
+        <p role="status"><strong>{{ result.0 }} &middot; {% if result.1 %}Blocked{% else %}Allowed{% endif %}</strong>
+        {% if result.1 %}{{ result.1 }}{% endif %} Tested with the settings above.</p>
+      {% endif %}
+    </div>
+  </fieldset>
+  <div class="submit-row"><input type="submit" class="default" value="Save settings"></div>
+</form>
+<section class="module" aria-labelledby="access-history-title" style="max-width: 950px">
+  <h2 id="access-history-title">Access history</h2>
+  {% if recent_sign_ins %}
+    <div style="overflow-x: auto">
+      <table style="width: 100%" aria-labelledby="access-history-title">
+        <thead>
+          <tr>
+            <th scope="col">Date &amp; time</th>
+            <th scope="col">User</th>
+            <th scope="col">IP address</th>
+            <th scope="col">Result</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for attempt in recent_sign_ins %}
+            <tr>
+              <td>{{ attempt.created_at|date:"DATETIME_FORMAT" }}</td>
+              <td>{{ attempt.username|default:"—" }}</td>
+              <td>{{ attempt.ip_address|default:"—" }}</td>
+              <td>{{ attempt.result }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p>No sign-in attempts recorded yet.</p>
+  {% endif %}
+  <p><a href="{% url 'admin:audit_useractivity_changelist' %}">View full history</a></p>
+</section>
+{% endblock %}
+

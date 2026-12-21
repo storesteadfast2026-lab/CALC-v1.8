@@ -18,11 +18,13 @@
         Process the shared source already present at
         <strong>ftp_inbox/{{ filename }}</strong> in the Docker FTP inbox.
       </p>
+      {% if is_customer_import %}
+      <p>The file will be validated before customer records are updated.</p>
+      {% else %}
       <p>
-        No client or local file selection is required. The source will be registered
-        for every enabled operational mapping and will continue through its existing
-        validation, review and audit workflow.
+        The file is registered once for all customers and remains subject to its validation and review workflow.
       </p>
+      {% endif %}
       {% if not is_enabled %}
       <p class="errornote">
         This file is not enabled in the FTP schedule. Return to the Import Centre,
@@ -41,7 +43,7 @@
   <form method="post" id="ftp-process-form">
     {% csrf_token %}
     <div class="submit-row">
-      <input id="ftp-process-submit" type="submit" value="Process and review" class="default"{% if not is_enabled %} disabled{% endif %}>
+      <input id="ftp-process-submit" type="submit" value="{% if is_customer_import %}Process and import{% else %}Process and review{% endif %}" class="default"{% if not is_enabled %} disabled{% endif %}>
       <a id="ftp-process-cancel" href="{{ back_url }}" class="closelink">Cancel</a>
     </div>
   </form>

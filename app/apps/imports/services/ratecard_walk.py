@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from decimal import ROUND_UP, Decimal
 from itertools import groupby
 
-from apps.imports.services.fuel import FuelImportError, normalize_ratecard, parse_fuel_rows
+from apps.imports.services.fuel import FuelImportError, lookup_fuel_rate, parse_fuel_rows
 from apps.imports.services.rate_source_load import parse_rate_lines
 from apps.imports.services.ratecard_chain import (
     _CARTONS, _CUSTOMER_GUARD_RE, _OPTION_RE, _OPTIONAL_QUANTITIES, _TONNES, _ZONE_LEVY_RE,
@@ -418,7 +418,7 @@ def _walk(card, run, trail, factor, via=None, via_audit=None):
 def _apply_fuel(run, base):
     fuel = []
     for line, audit_row in run.fuel_lines:
-        rate = run.sources.fuel.get(normalize_ratecard(str(line.master)))
+        rate = lookup_fuel_rate(run.sources.fuel, str(line.master), run.case.carrier)
         if rate is None:
             run.hold(line, 'FUEL_NOT_IN_FILE', audit_row=audit_row)
             continue

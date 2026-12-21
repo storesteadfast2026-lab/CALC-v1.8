@@ -32,6 +32,7 @@ from apps.imports.models import (
     ProductSourceRow,
 )
 from apps.imports.services.product_reconciliation import build_product_reconciliation
+from apps.imports.services.product_dimensions import cubic_dimension_confirmation_factor
 from apps.imports.services.product_master import (
     reconciliation_rows_for_customer, new_product_warnings,
     import_new_products_from_master,
@@ -417,6 +418,22 @@ class ProductMasterReadOnlyReconciliation(ReadOnlyReconciliationWorkflow):
         return {'initial': len(current) + remaining,
                 'imported': len(current), 'remaining': remaining}
 
+    @staticmethod
+    def classify_new_products(rows, source):
+        invalid_skus = {item['product_code_normalized'] for item in source.invalid_rows}
+        eligible = {}
+        confirmation_factor = cubic_dimension_confirmation_factor()
+        for row in rows:
+            row['import_warnings'] = (
+                new_product_warnings(row, source.client, confirmation_factor=confirmation_factor)
+                if row['status'] == 'SOURCE_ONLY' else []
+            )
+            if row['sku'] in invalid_skus:
+                row['import_warnings'].append('Another Source row with this SKU is invalid.')
+            if row['status'] == 'SOURCE_ONLY' and not row['import_warnings']:
+                eligible[row['sku']] = row
+        return eligible
+
     def __call__(self, request, object_id, client_id):
         if not self.has_permission(request):
             raise PermissionDenied
@@ -426,21 +443,16 @@ class ProductMasterReadOnlyReconciliation(ReadOnlyReconciliationWorkflow):
         master = source.master
         customer = source.customer
         rows, summary = self.build_reconciliation(source)
+        # Inactive products still participate in reconciliation and import history.
+        summary['operational_products'] = Product.objects.filter(
+            client=source.client, active=True,
+        ).count()
         summary['physical_differences'] = sum(
             row['status'] == 'DIFFERENT' and bool(
                 set(row['changed_fields']) & {'dimensions', 'weight', 'cubic'})
             for row in rows
         )
-        invalid_skus = {item['product_code_normalized'] for item in source.invalid_rows}
-        eligible = {}
-        for row in rows:
-            row['import_warnings'] = (
-                new_product_warnings(row, source.client) if row['status'] == 'SOURCE_ONLY' else []
-            )
-            if row['sku'] in invalid_skus:
-                row['import_warnings'].append('Another Source row with this SKU is invalid.')
-            if row['status'] == 'SOURCE_ONLY' and not row['import_warnings']:
-                eligible[row['sku']] = row
+        eligible = self.classify_new_products(rows, source)
         self._decorate_master_history(rows, source.client)
         self._master_rows = (rows, summary)
         review_counts = {state: sum(row.get('review_state') == state for row in rows)
@@ -510,8 +522,7 @@ class ProductMasterReadOnlyReconciliation(ReadOnlyReconciliationWorkflow):
                 messages.error(request, 'A Product was created concurrently. Review again.'
                                if isinstance(exc, IntegrityError) else str(exc))
                 return redirect(request.path + '?status=SOURCE_ONLY')
-            messages.success(request, f'{len(batch["changes"])} new Products imported. '
-                             f'Reconciliation source #{external_file.pk} retains Apply and rollback history.')
+            messages.success(request, f'{len(batch["changes"])} new Products imported.')
             return redirect(request.path + '?status=SOURCE_ONLY')
         if request.method != 'GET':
             return HttpResponseNotAllowed(['GET', 'POST'])
@@ -522,6 +533,10 @@ class ProductMasterReadOnlyReconciliation(ReadOnlyReconciliationWorkflow):
         response.context_data['back_label'] = 'Products — Summary'
         if is_django_administrator(request.user):
             response.context_data['navigation_master'] = master
+            if blocked_source_only:
+                response.context_data['correction_url'] = reverse(
+                    'admin:imports_productmaster_correction', args=[master.pk, source.client_id],
+                )
         response.context_data['eligible_count'] = len(eligible)
         response.context_data['excluded_source_only'] = excluded_source_only
         response.context_data['blocked_source_only_count'] = len(blocked_source_only)
@@ -645,9 +660,7 @@ class ProductMasterReadOnlyReconciliation(ReadOnlyReconciliationWorkflow):
                 + '?' + urlencode({'q': sku}) if source else None
             )
 
-    def get_source(self, request, object_id):
-        if getattr(self, '_cached_master_object_id', None) == object_id:
-            return self._cached_master_source
+    def get_master_scope(self, request, object_id):
         if request.user.is_superuser:
             clients = Client.objects.all()
         else:
@@ -658,6 +671,12 @@ class ProductMasterReadOnlyReconciliation(ReadOnlyReconciliationWorkflow):
         client = get_object_or_404(clients, pk=self.client_id)
         customer = get_object_or_404(Customer, linked_client=client, is_special=False)
         master = get_object_or_404(ProductMaster, pk=object_id, status='VALIDATED')
+        return client, customer, master
+
+    def get_source(self, request, object_id):
+        if getattr(self, '_cached_master_object_id', None) == object_id:
+            return self._cached_master_source
+        client, customer, master = self.get_master_scope(request, object_id)
         try:
             rows, invalid = reconciliation_rows_for_customer(master, customer, include_invalid=True)
         except SourceImportError as exc:

@@ -1,9 +1,13 @@
 import logging
 from dataclasses import replace
 from decimal import Decimal, ROUND_UP, ROUND_HALF_UP
-from django.db.models import Q
+from itertools import groupby
+
+from django.db.models import Exists, OuterRef, Q
 from apps.carriers.models import ClientCarrierConfig
+from apps.clients.models import CustomerCarrierProfileAssignment
 from apps.imports.models import ExternalDataFile
+from apps.imports.services.fuel import active_fuel_rates, get_active_fuel_file, lookup_fuel_rate
 from apps.rates.models import CarrierOverlengthBreak, FreightZone, FreightRate
 from .dtos import FreightRequest, FreightResult
 from .consolidator import consolidate_lines, PALLET_CUBIC_M3
@@ -232,12 +236,6 @@ class FreightCalculatorService:
     def calculate(self, request: FreightRequest) -> list[FreightResult]:
         self.last_warnings = []
         client = resolve_client(request.client_code)
-        operational_source = (
-            ExternalDataFile.objects
-            .filter(client=client, file_type='WORKBOOK', status='IMPORTED')
-            .order_by('-last_imported_at', '-uploaded_at', '-pk')
-            .first()
-        )
         if not request.postcode:
             request.postcode = resolve_postcode(request.suburb, request.state)
         validate_location(request)
@@ -245,19 +243,74 @@ class FreightCalculatorService:
         consolidated = apply_cubic_margin(consolidated, request.cubic_margin_percent)
         validate_consolidated(consolidated)
 
-        results: list[FreightResult] = []
-        configs = (
+        profiles = (
             ClientCarrierConfig.objects
-            .select_related('carrier_service__carrier', 'fuel_data_file')
-            .filter(client=client)
-            .order_by('id')
+            .select_related('client', 'carrier_service__carrier', 'fuel_data_file')
         )
+        assignments = CustomerCarrierProfileAssignment.objects.filter(
+            customer__linked_client=client,
+            customer__is_special=False,
+            profile_account_id=OuterRef('client_id'),
+            carrier_service_id=OuterRef('carrier_service_id'),
+        )
+        profiles = profiles.filter(
+            Exists(assignments.exclude(customer__code='*')),
+            carrier_service__active=True,
+            carrier_service__carrier__active=True,
+        )
+        shared_profiles = list(profiles.exclude(client=client).order_by('client_id', 'id'))
+        configs = profiles.filter(client=client).order_by('id')
 
         operational_engine = OperationalRateEngine(client)
-        if operational_engine.active:
-            return self._calculate_operational(
-                client, request, consolidated, configs, operational_engine,
+        shared_sources = []
+        for _, account_profiles in groupby(shared_profiles, key=lambda profile: profile.client_id):
+            supported = [profile for profile in account_profiles if OperationalRateEngine.supports(profile)]
+            if supported:
+                engine = OperationalRateEngine(supported[0].client)
+                if engine.active:
+                    shared_sources.append((engine, supported))
+        if shared_sources:
+            configs = configs.exclude(carrier_service_id__in={
+                profile.carrier_service_id for _, supported in shared_sources for profile in supported
+            })
+        customer_code = getattr(getattr(client, 'translogic_customer', None), 'code', client.code)
+        if operational_engine.active and operational_engine.uses_shared_pair:
+            supported, legacy = [], []
+            for config in configs:
+                (supported if operational_engine.supports(config) else legacy).append(config)
+            results = self._calculate_operational(
+                request, consolidated, supported, operational_engine, customer_code=customer_code,
             )
+            results.extend(self._calculate_legacy(client, request, consolidated, legacy))
+        elif operational_engine.active:
+            results = self._calculate_operational(
+                request, consolidated, configs, operational_engine,
+            )
+        else:
+            results = self._calculate_legacy(client, request, consolidated, configs)
+
+        if shared_sources:
+            for engine, assigned_profiles in shared_sources:
+                results.extend(self._calculate_operational(
+                    request, consolidated, assigned_profiles, engine, customer_code=customer_code,
+                ))
+        return sorted(results, key=lambda result: result.estimate_ex_gst)
+
+    def _calculate_legacy(self, client, request, consolidated, configs):
+        operational_source = (
+            ExternalDataFile.objects
+            .filter(client=client, file_type='WORKBOOK', status='IMPORTED')
+            .order_by('-last_imported_at', '-uploaded_at', '-pk')
+            .first()
+        )
+        shared_fuel = get_active_fuel_file()
+        fuel_rates = {}
+        if shared_fuel:
+            try:
+                fuel_rates = active_fuel_rates(shared_fuel.pk, shared_fuel.sha256, True)
+            except FileNotFoundError:
+                logger.error('The active FTP fuel file #%s is missing from storage', shared_fuel.pk)
+        results = []
 
         for cfg in configs:
             audit = self._audit_service(cfg)
@@ -269,6 +322,10 @@ class FreightCalculatorService:
 
             carrier = cfg.carrier_service.carrier
             carrier_service = cfg.carrier_service
+            shared_rate = lookup_fuel_rate(fuel_rates, cfg.ratecard, carrier.code)
+            fuel_rate = cfg.fuel_levy if shared_rate is None else shared_rate
+            fuel_file = cfg.fuel_data_file if shared_rate is None else shared_fuel
+            fuel_source = cfg.fuel_levy_source if shared_rate is None else 'FTP_DROP'
             zone_data = self._resolve_zone_for_config(client, cfg, request)
             if zone_data is None:
                 if audit is not None:
@@ -284,12 +341,22 @@ class FreightCalculatorService:
                     cubic_factor=cfg.cubic_conversion,
                     sources={
                         'Workbook': self._source_version(operational_source),
-                        'Fuel': self._source_version(cfg.fuel_data_file),
+                        'Fuel': self._source_version(fuel_file),
                     },
                 )
             if rate is None:
                 if audit is not None:
                     audit['outcome'] = 'No matching rate'
+                continue
+
+            if shared_fuel and shared_rate is None and cfg.fuel_levy_source == 'FTP_DROP':
+                message = 'The current fuel file has no rate for this service.'
+                self.last_warnings.append({
+                    'carrier': carrier.code, 'service': carrier_service.service_code,
+                    'status': 'SOURCE_UNAVAILABLE', 'message': message,
+                })
+                if audit is not None:
+                    audit.update(outcome='Fuel rate unavailable', reasons=[message])
                 continue
 
             unit_count = consolidated.pallet_count + consolidated.carton_count
@@ -306,7 +373,7 @@ class FreightCalculatorService:
                     audit.update(outcome='Overlength rate unavailable', reasons=[str(exc)])
                 continue
             handling = cfg.fixed_handling_charge if cfg.warehouse_handling_enabled else Decimal('0')
-            fuel = freight_base * (cfg.fuel_levy + cfg.extra_surcharge)
+            fuel = freight_base * (fuel_rate + cfg.extra_surcharge)
 
             subtotal_before_uprate = (
                 freight_base
@@ -321,9 +388,10 @@ class FreightCalculatorService:
             )
             uprate_amount = subtotal_before_uprate * cfg.uprate
             total_before_display = subtotal_before_uprate + uprate_amount + handling
-            estimate = self._final_estimate_for_config(cfg, total_before_display)
+            residential_fee = carrier.residential_fee if request.residential_fee else Decimal('0')
+            estimate = self._final_estimate_for_config(cfg, total_before_display) + residential_fee
             if audit is not None:
-                audit.update(outcome='Complete', total=estimate, unrounded_total=total_before_display)
+                audit.update(outcome='Complete', total=estimate, unrounded_total=total_before_display + residential_fee)
                 audit['rows'].append({
                     'name': 'Freight base', 'outcome': 'Applied' if freight_base else 'Zero charge',
                     'row': rate.source_row, 'break': rate.weight_break, 'condition': rate.lookup_key,
@@ -339,9 +407,11 @@ class FreightCalculatorService:
                 audit['rows'].append({
                     'name': 'Fuel and extra surcharge', 'amount': fuel,
                     'outcome': 'Applied' if fuel else 'Zero charge',
-                    'rate': cfg.fuel_levy + cfg.extra_surcharge, 'fuel_base': freight_base,
+                    'rate': fuel_rate + cfg.extra_surcharge, 'fuel_base': freight_base,
                 })
                 self._audit_charges(audit, {'Uprate': uprate_amount, 'Handling': handling})
+                if residential_fee:
+                    self._audit_charges(audit, {'Residential fee': residential_fee})
 
             results.append(FreightResult(
                 carrier=carrier.code,
@@ -369,20 +439,21 @@ class FreightCalculatorService:
                     'remote': str(rate.remote_charge),
                     'offshore': str(rate.offshore_charge),
                     'handling': str(handling),
+                    **({'residential_fee': str(residential_fee)} if residential_fee else {}),
                     'mapping': 'Excel-like BrokerTotals calculation from imported FuelSurcharge/ZONES/RATES rows.',
                     'source_versions': {
                         'operational_workbook': self._source_version(operational_source),
                         'fuel': {
-                            **self._source_version(cfg.fuel_data_file),
-                            'source': cfg.fuel_levy_source,
-                            'rate': str(cfg.fuel_levy),
+                            **self._source_version(fuel_file),
+                            'source': fuel_source,
+                            'rate': str(fuel_rate),
                         },
                     },
                 }
             ))
         return sorted(results, key=lambda r: r.estimate_ex_gst)
 
-    def _calculate_operational(self, client, request, consolidated, configs, engine):
+    def _calculate_operational(self, request, consolidated, configs, engine, *, customer_code='STH'):
         """Quote complete paths and clearly flagged confirmed-charge subtotals."""
         results = []
         rates_source, zones_source = engine.pair
@@ -397,14 +468,16 @@ class FreightCalculatorService:
                     audit['outcome'] = 'Ineligible for this shipment'
                 continue
             if audit is None:
-                walked, warning = engine.quote(cfg, request, consolidated)
+                walked, warning = engine.quote(cfg, request, consolidated, customer_code=customer_code)
             else:
                 audit['sources'] = {
                     'Rates': self._source_version(rates_source),
                     'Zones': self._source_version(zones_source),
                     'Fuel': self._source_version(engine.fuel_source),
                 }
-                walked, warning = engine.quote(cfg, request, consolidated, audit=audit)
+                walked, warning = engine.quote(
+                    cfg, request, consolidated, customer_code=customer_code, audit=audit,
+                )
             if warning:
                 self.last_warnings.append(warning)
             if walked is None:
@@ -415,7 +488,7 @@ class FreightCalculatorService:
                 walked['known_subtotal'] if is_provisional else walked['total']
             )
             try:
-                overlength = (overlength_fee(client, carrier, consolidated.max_length_m)
+                overlength = (overlength_fee(cfg.client, carrier, consolidated.max_length_m)
                               if cfg.overlength_enabled else Decimal('0'))
             except OverlengthNotConfigured as exc:
                 self.last_warnings.append({
@@ -432,15 +505,18 @@ class FreightCalculatorService:
             uprate_amount = subtotal_before_uprate * cfg.uprate
             handling = cfg.fixed_handling_charge if cfg.warehouse_handling_enabled else Decimal('0')
             total_before_display = subtotal_before_uprate + uprate_amount + handling
-            estimate = self._final_estimate_for_config(cfg, total_before_display)
+            residential_fee = carrier.residential_fee if request.residential_fee else Decimal('0')
+            estimate = self._final_estimate_for_config(cfg, total_before_display) + residential_fee
             if audit is not None:
                 audit.update(
                     outcome='Provisional' if is_provisional else 'Complete',
-                    total=estimate, unrounded_total=total_before_display,
+                    total=estimate, unrounded_total=total_before_display + residential_fee,
                 )
                 self._audit_charges(audit, {
                     'Overlength': overlength, 'Uprate': uprate_amount, 'Handling': handling,
                 })
+                if residential_fee:
+                    self._audit_charges(audit, {'Residential fee': residential_fee})
             results.append(FreightResult(
                 carrier=carrier.code,
                 service=cfg.carrier_service.service_code,
@@ -456,6 +532,7 @@ class FreightCalculatorService:
                     'overlength': str(overlength),
                     'uprate': str(uprate_amount),
                     'handling': str(handling),
+                    **({'residential_fee': str(residential_fee)} if residential_fee else {}),
                     'operational_status': 'PROVISIONAL' if is_provisional else 'COMPLETE',
                     'unresolved_charges': walked.get('pending') or [],
                     'mapping': (
@@ -501,7 +578,7 @@ class FreightCalculatorService:
 
         L is contextual, not a fixed carrier flag.
         """
-        if cfg.base_status != 'L' or not cfg.active:
+        if cfg.base_status != 'L':
             return 'X'
         if consolidated.tailgate and not cfg.tailgate_enabled:
             return 'X'

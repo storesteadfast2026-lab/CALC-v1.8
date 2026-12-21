@@ -1,0 +1,12 @@
+<div class="form-row">
+  <div class="flex-container"><label>Custom freight enabled:</label><div class="readonly">{{ options.custom_freight_enabled|yesno:'Yes,No' }}</div></div>
+</div>
+<div class="form-row">
+  <div class="flex-container"><label>Cubic margin enabled:</label><div class="readonly">{{ options.cubic_margin_enabled|yesno:'Yes,No' }}</div></div>
+</div>
+<div class="form-row">
+  <div class="flex-container"><label>Cubic margin options:</label><div class="readonly">{% for percent in options.allowed_cubic_margins %}{{ percent }}%{% if not forloop.last %}, {% endif %}{% endfor %}</div></div>
+</div>
+<div class="form-row">
+  <div class="flex-container"><label>Visible history days:</label><div class="readonly">{{ options.visible_history_days }} days</div></div>
+</div>

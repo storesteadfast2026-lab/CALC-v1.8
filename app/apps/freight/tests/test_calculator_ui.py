@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from apps.authentication_gateway.models import CalculatorUserProfile
 from apps.clients.models import Client
-from apps.locations.models import Suburb
+from apps.locations.models import FromAddress, FromAddressCustomer, Suburb
 from apps.products.models import Product
 
 
@@ -66,6 +66,17 @@ class CalculatorVisualContractTests(TestCase):
         self.assertContains(response, 'placeholder="Enter 0–20"')
         self.assertContains(response, 'Original 0.000 m³ → adjusted 0.000 m³')
 
+    def test_residential_fee_is_visible_and_uses_the_customer_default(self):
+        url = reverse('freight_calculator')
+        self.assertContains(self.client.get(url), '<input type="checkbox" id="residential_fee">', html=True)
+
+        self.client_record.residential_fee_by_default = True
+        self.client_record.save(update_fields=['residential_fee_by_default'])
+        response = self.client.get(url)
+
+        self.assertContains(response, '<input type="checkbox" id="residential_fee" checked>', html=True)
+        self.assertContains(response, "residential_fee:document.getElementById('residential_fee').checked?'YES':'NO'")
+
     def test_destination_uses_one_visible_selector_and_hidden_components(self):
         response = self.client.get(reverse('freight_calculator'))
 
@@ -78,6 +89,31 @@ class CalculatorVisualContractTests(TestCase):
         self.assertContains(response, 'suburb:destinationSuburbInput.value')
         self.assertContains(response, 'state:destinationStateInput.value')
         self.assertContains(response, 'postcode:destinationPostcodeInput.value')
+
+    def test_origin_dropdown_selects_this_customers_default(self):
+        shared = FromAddress.objects.create(name='Shared depot', available_to_all=True, default_for_all=True)
+        assigned = FromAddress.objects.create(name='Assigned depot')
+        FromAddressCustomer.objects.create(address=assigned, customer=self.client_record, is_default=True)
+        other_customer = Client.objects.create(code='OTHER', name='Other Customer')
+        other = FromAddress.objects.create(name='Other depot')
+        FromAddressCustomer.objects.create(address=other, customer=other_customer)
+
+        response = self.client.get(reverse('freight_calculator'))
+
+        self.assertContains(response, '<option value="">Select a From Address</option>', html=True)
+        self.assertContains(response, f'<option value="{assigned.pk}" selected>')
+        self.assertContains(response, f'<option value="{shared.pk}">')
+        self.assertNotContains(response, 'Other depot')
+
+    def test_origin_dropdown_starts_empty_if_default_address_is_inactive(self):
+        origin = FromAddress.objects.create(name='Inactive depot', active=False)
+        FromAddressCustomer.objects.create(address=origin, customer=self.client_record, is_default=True)
+        FromAddress.objects.create(name='Shared depot', available_to_all=True, default_for_all=True)
+
+        response = self.client.get(reverse('freight_calculator'))
+
+        self.assertContains(response, '<option value="" selected>Select a From Address</option>', html=True)
+        self.assertNotContains(response, 'Inactive depot')
 
     def test_suburb_autocomplete_returns_full_label_and_separate_values(self):
         Suburb.objects.create(

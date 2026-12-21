@@ -6,11 +6,18 @@
 {% block extrastyle %}
   {{ block.super }}
   <link rel="stylesheet" href="{% static 'css/admin_version.css' %}">
-  <link rel="stylesheet" href="{% static 'css/admin_interface.css' %}">
+  <link rel="stylesheet" href="{% static 'css/admin_interface.css' %}?v={{ software_version|urlencode }}">
   <link rel="stylesheet" href="{% static 'css/admin_numeric_units.css' %}">
+  {% if is_account_dialog %}
+    <style>.submit-row { display: none !important; }</style>
+  {% endif %}
   {{ admin_interface_preferences|json_script:"admin-interface-preferences" }}
   {{ admin_autosave_snapshot|json_script:"admin-autosave-snapshot" }}
-  <script src="{% static 'js/admin_interface.js' %}" defer></script>
+  {% if messages %}
+    <style>html.admin-post-return body { visibility: hidden; }</style>
+  {% endif %}
+  <script src="{% static 'js/admin_post_position.js' %}?v={{ software_version|urlencode }}"></script>
+  <script src="{% static 'js/admin_interface.js' %}?v={{ software_version|urlencode }}" defer></script>
   <script src="{% static 'js/credentials.js' %}" defer></script>
 {% endblock %}
 
@@ -24,3 +31,18 @@
 {% endblock %}
 
 {% block nav-global %}{% endblock %}
+
+{% block messages %}
+  <div id="admin-notifications">
+    {% if messages %}
+      {{ block.super }}
+    {% endif %}
+    <dialog id="admin-notification-dialog" aria-labelledby="admin-notification-title">
+      <h2 id="admin-notification-title">{% translate "Messages" %}</h2>
+      <div class="admin-notification-body"></div>
+      <form method="dialog">
+        <button type="submit" class="button" autofocus>{% translate "Close" %}</button>
+      </form>
+    </dialog>
+  </div>
+{% endblock %}

@@ -1,0 +1,57 @@
+{% extends 'admin/change_list.html' %}
+{% load admin_list static %}
+
+{% block extrahead %}
+  {{ block.super }}
+  <script src="{% static 'js/users_groups_admin.js' %}?v={{ software_version|urlencode }}" defer></script>
+{% endblock %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'css/users_groups_admin.css' %}?v={{ software_version|urlencode }}">
+{% endblock %}
+
+{% block content_title %}
+  <h1>Users &amp; Groups</h1>
+{% endblock %}
+
+{% block object-tools %}{% endblock %}
+
+{% block content %}
+  {% if show_groups %}
+    <section class="module" aria-labelledby="groups-heading">
+      <header class="account-section-heading">
+        <h2 id="groups-heading">Groups</h2>
+        {% if can_add_group %}
+          <ul class="object-tools">
+            <li><a href="{% url 'admin:auth_group_add' %}" class="addlink">Add group</a></li>
+          </ul>
+        {% endif %}
+      </header>
+      <table id="groups-table">
+        <thead><tr><th scope="col">Name</th></tr></thead>
+        <tbody>
+          {% for group in groups %}
+            <tr><th scope="row"><a href="{% url 'admin:auth_group_change' group.pk %}">{{ group.name }}</a></th></tr>
+          {% empty %}
+            <tr><td>No groups</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  {% endif %}
+  <header class="account-section-heading">
+    <h2 id="users-heading">Users</h2>
+    <ul class="object-tools">{% change_list_object_tools %}</ul>
+  </header>
+  {{ block.super }}
+  <dialog id="account-editor" aria-labelledby="account-editor-title">
+    <header><h2 id="account-editor-title"></h2></header>
+    <iframe title="Account editor" src="about:blank"></iframe>
+    <form method="dialog">
+      <button type="button" class="button default" id="account-editor-save" disabled>Save</button>
+      <button type="submit" class="button" autofocus>Cancel</button>
+    </form>
+  </dialog>
+  <div id="account-active-status" role="alert" data-current-user="{{ request.user.pk }}"></div>
+{% endblock %}

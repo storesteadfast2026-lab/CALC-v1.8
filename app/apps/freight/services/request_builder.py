@@ -1,5 +1,6 @@
 from decimal import Decimal, InvalidOperation
 
+from apps.clients.calculator_options import effective_calculator_options
 from apps.products.selection import validate_product_selection
 
 from .dtos import FreightLine, FreightRequest
@@ -19,14 +20,14 @@ def build_authorized_freight_request(client, payload):
         raise ValidationError('The calculation payload is invalid.')
 
     preselect_sku = str(payload.get('preselect_sku', 'YES')).upper() == 'YES'
-    calculator = client.calculators.filter(active=True, archived_at__isnull=True).first()
-    if not preselect_sku and not (calculator and calculator.custom_freight_enabled):
+    calculator = effective_calculator_options([client.pk])[client.pk]
+    if not preselect_sku and not calculator.custom_freight_enabled:
         raise ValidationError('Custom freight is not enabled for this customer.')
 
     cubic_margin = _decimal(payload.get('cubic_margin_percent'), '0')
     if cubic_margin != cubic_margin.to_integral_value() or not Decimal('0') <= cubic_margin <= Decimal('20'):
         raise ValidationError('Cubic Margin must be a whole number between 0 and 20.')
-    if cubic_margin and not (calculator and calculator.cubic_margin_enabled):
+    if cubic_margin and not calculator.cubic_margin_enabled:
         raise ValidationError('Cubic Margin is not enabled for this customer.')
 
     lines = []
@@ -73,4 +74,5 @@ def build_authorized_freight_request(client, payload):
         preselect_sku=preselect_sku,
         lines=lines,
         cubic_margin_percent=cubic_margin,
+        residential_fee=str(payload.get('residential_fee', 'NO')).upper() == 'YES',
     )

@@ -1,0 +1,90 @@
+{
+  "checks": [
+    {
+      "width": 320,
+      "scrollWidth": 320,
+      "buttonVisible": true,
+      "productColumns": "grid"
+    },
+    {
+      "width": 360,
+      "scrollWidth": 360,
+      "buttonVisible": true,
+      "productColumns": "grid"
+    },
+    {
+      "width": 390,
+      "scrollWidth": 390,
+      "buttonVisible": true,
+      "productColumns": "grid"
+    },
+    {
+      "width": 760,
+      "scrollWidth": 760,
+      "buttonVisible": true,
+      "productColumns": "grid"
+    },
+    {
+      "width": 800,
+      "scrollWidth": 785,
+      "buttonVisible": false,
+      "productColumns": "grid"
+    },
+    {
+      "width": 1035,
+      "scrollWidth": 1020,
+      "buttonVisible": false,
+      "productColumns": "grid"
+    },
+    {
+      "width": 1200,
+      "scrollWidth": 1185,
+      "buttonVisible": false,
+      "productColumns": "grid"
+    },
+    {
+      "width": 1366,
+      "scrollWidth": 1351,
+      "buttonVisible": true,
+      "productColumns": "table-row"
+    }
+  ],
+  "behavior": {
+    "menu": "true",
+    "added": 2,
+    "remaining": 1,
+    "weight": "42.50",
+    "invalidDisabled": true,
+    "validEnabled": true
+  },
+  "result": {
+    "rows": 2,
+    "payload": {
+      "client_code": "PREVIEW",
+      "from_address_id": null,
+      "suburb": "ADELAIDE",
+      "state": "SA",
+      "postcode": "5000",
+      "tailgate": "NO",
+      "preselect_sku": "YES",
+      "cubic_margin_percent": 0,
+      "lines": [
+        {
+          "product_id": null,
+          "sku": "PREVIEW",
+          "quantity": "1",
+          "freight_type": "P",
+          "length_m": "0.00",
+          "width_m": "0.00",
+          "height_m": "0.00",
+          "weight_kg": "10",
+          "cubic_m3": "1"
+        }
+      ]
+    },
+    "overflow": false,
+    "buttonBottom": 833,
+    "viewport": 844
+  },
+  "errors": []
+}

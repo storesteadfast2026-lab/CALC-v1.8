@@ -8,7 +8,10 @@ from .request_context import get_request_ip, request_id, request_metadata
 logger = logging.getLogger(__name__)
 
 
-def record_activity(request, event_type, message, *, actor=None, severity='INFO', metadata=None):
+def record_activity(
+    request, event_type, message, *, actor=None, severity='INFO', metadata=None,
+    require_forwarded_client=False,
+):
     # Non-HTTP authentication (management commands, for example) has no request.
     if request is None or not request.path:
         return
@@ -25,7 +28,8 @@ def record_activity(request, event_type, message, *, actor=None, severity='INFO'
             AuditEvent.objects.create(
                 actor=actor, event_type=event_type, message=message,
                 severity=severity, metadata=details,
-                ip_address=get_request_ip(request), request_id=request_id(request),
+                ip_address=get_request_ip(request, require_forwarded_client=require_forwarded_client),
+                request_id=request_id(request),
             )
     except DatabaseError:
         logger.exception('Could not persist activity audit event %s', event_type)

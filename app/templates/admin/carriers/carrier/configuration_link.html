@@ -1,0 +1,9 @@
+{% load i18n %}
+<div class="carrier-config-links">
+  {% for configuration in service.configurations %}
+    <a href="{{ configuration.url }}" class="carrier-config-link">{% if forloop.first and forloop.last %}{% translate "Configurations" %}{% else %}{% blocktranslate with id=configuration.object.pk %}Configuration #{{ id }}{% endblocktranslate %}{% endif %}<span class="visually-hidden"> — {{ service.object.service_code }} ({{ row.object.code }})</span></a>
+  {% endfor %}
+  {% if service.configuration_service_url %}
+    <a href="{{ service.configuration_service_url }}" class="carrier-config-link">{% translate "Configurations" %}<span class="visually-hidden"> — {{ service.object.service_code }} ({{ row.object.code }})</span></a>
+  {% endif %}
+</div>

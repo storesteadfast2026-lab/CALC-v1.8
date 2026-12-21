@@ -4,55 +4,120 @@
 {% block extrastyle %}
   {{ block.super }}
   <style>
-    #result_list { border-collapse: separate; border-spacing: 0 .5rem; }
-    #result_list .carrier-main > th, #result_list .carrier-main > td { border-top: 1px solid var(--border-color); border-bottom: 1px solid var(--border-color); }
-    #result_list .carrier-main > :first-child { border-left: 1px solid var(--border-color); border-radius: 6px 0 0 6px; }
-    #result_list .carrier-main > :last-child { border-right: 1px solid var(--border-color); border-radius: 0 6px 6px 0; }
-    #result_list .carrier-field { width: 100%; min-width: 0; padding: 4px 6px; box-sizing: border-box; }
-    #result_list .carrier-group > tr { background: var(--body-bg); }
-    #result_list .carrier-group:nth-of-type(odd) > tr { background: var(--darkened-bg); }
-    #result_list .carrier-group th, #result_list .carrier-group td { padding: 10px; vertical-align: middle; }
-    #result_list .carrier-identity { width: 42%; }
-    #result_list .carrier-identity label { display: block; margin: 3px 0; color: var(--body-quiet-color); font-size: .85em; font-weight: normal; }
-    #result_list .carrier-code { max-width: 13rem; }
-    #result_list .carrier-heading { display: flex; gap: 1rem; align-items: center; }
-    #result_list .carrier-heading > span { padding: 8px 0; }
-    #result_list .carrier-services { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .6rem 1rem; }
-    #result_list .carrier-service { min-width: 8rem; }
-    #result_list .carrier-service-toggle { display: flex; align-items: center; gap: .4rem; white-space: nowrap; }
-    #result_list .carrier-service-toggle input { margin: 0; }
-    #result_list .carrier-service details { margin: .3rem 0 0 1.25rem; }
-    #result_list .carrier-service summary { cursor: pointer; color: var(--link-fg); font-size: .85em; }
-    #result_list .carrier-service details label { display: block; margin-top: .4rem; }
-    #result_list .carrier-service details[open] { max-width: 16rem; }
-    #result_list .carrier-add { display: block; margin-top: .6rem; }
-    #result_list .carrier-row-button { padding: 3px 7px; border: 1px solid var(--border-color); border-radius: 4px; background: var(--body-bg); color: var(--link-fg); cursor: pointer; }
-    #result_list .carrier-active { text-align: center; width: 5rem; }
+    .carrier-workspace {
+      display: grid;
+      grid-template-columns: minmax(13rem, 15rem) minmax(0, 1fr);
+      align-items: start;
+      gap: 1rem;
+    }
+    .carrier-picker, .carrier-detail { border: 1px solid var(--border-color); }
+    .carrier-detail { border-radius: .5rem; background: var(--body-bg); }
+    .carrier-detail:not([hidden]) + .carrier-detail:not([hidden]) { margin-top: 1rem; }
+    .carrier-detail[hidden] { display: none; }
+    .carrier-panel-title {
+      margin: 0;
+      padding: .6rem .75rem;
+      background: var(--primary);
+      color: var(--primary-fg);
+      font-weight: 600;
+    }
+    .carrier-detail .carrier-panel-title {
+      padding: .9rem 1rem;
+      border-radius: .5rem .5rem 0 0;
+      border-bottom: 1px solid var(--border-color);
+      background: var(--darkened-bg);
+      color: var(--body-fg);
+      font-size: 1.2rem;
+      overflow-wrap: anywhere;
+    }
+    .carrier-detail .carrier-panel-title:focus { outline: 2px solid var(--link-fg); outline-offset: -2px; }
+    #changelist .carrier-picker #result_list { width: 100%; }
+    .carrier-sort { display: flex; flex-wrap: wrap; gap: 0 .2rem; }
+    #result_list td.carrier-pick-cell { padding: 0; }
+    #result_list .carrier-picker-link { display: block; padding: .55rem .65rem; overflow-wrap: anywhere; }
+    .carrier-picker-link[aria-current="true"] { background: var(--selected-row); box-shadow: inset 3px 0 var(--primary); }
+    .carrier-picker-link small { display: block; margin-top: .15rem; color: var(--body-quiet-color); }
+    .carrier-detail-body { padding: 1rem; }
+    .carrier-identity {
+      display: grid;
+      grid-template-columns: minmax(5rem, 8rem) minmax(0, 30rem) minmax(8rem, 12rem) auto;
+      gap: .75rem 1rem;
+      align-items: start;
+      border-bottom: 1px solid var(--hairline-color);
+      padding-bottom: .85rem;
+    }
+    .carrier-identity label, .carrier-edit-fields label { display: block; margin-bottom: .35rem; }
+    .carrier-identity .carrier-active { padding-top: 1.35rem; }
+    .carrier-field { width: 100%; min-width: 0; min-height: 2.25rem; box-sizing: border-box; }
+    .carrier-services-heading { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin: .95rem 0 .65rem; }
+    .carrier-services-heading h3 { margin: 0; color: var(--body-fg); font-size: 1rem; }
+    .carrier-charges { border-bottom: 1px solid var(--hairline-color); padding-bottom: .85rem; }
+    .carrier-charge-table { overflow-x: auto; }
+    .carrier-charge-table table { width: 100%; }
+    .carrier-charge-table td, .carrier-charge-table th { white-space: nowrap; }
+    .carrier-charge-table .numeric-unit-input { display: inline-flex; align-items: center; gap: .25rem; }
+    .carrier-charge-table input { box-sizing: border-box; width: 6.5em; }
+    .carrier-charge-table input[name$="-tier"] { width: 4em; }
+    .carrier-charge-table .errorlist { white-space: normal; }
+    .carrier-row-button:disabled { opacity: .6; cursor: default; }
+    .carrier-services { display: grid; gap: .5rem; }
+    .carrier-service {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: end;
+      gap: .5rem 1rem;
+      padding: .65rem .75rem;
+      border: 1px solid var(--hairline-color);
+      border-radius: .35rem;
+      background: var(--darkened-bg);
+    }
+    .carrier-service-identity { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .8rem; min-height: 2rem; }
+    .carrier-service-identity strong { color: var(--body-fg); overflow-wrap: anywhere; }
+    .carrier-active .carrier-toggle, .carrier-service .carrier-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: .35rem;
+      min-height: 2rem;
+      margin: 0;
+    }
+    .carrier-toggle input { margin: 0; }
+    .carrier-config-links { display: flex; flex-wrap: wrap; gap: .35rem; }
+    .carrier-service > .errorlist { flex-basis: 100%; }
+    .carrier-edit-fields { display: flex; flex: 1 1 17rem; align-items: end; flex-wrap: wrap; gap: .55rem .75rem; min-width: 0; }
+    .carrier-service-code { flex: 1 1 7rem; max-width: 10rem; min-width: 0; }
+    .carrier-service-name { flex: 2 1 10rem; max-width: 22rem; min-width: 0; }
+    .carrier-row-button, #changelist a.carrier-config-link {
+      box-sizing: border-box;
+      min-height: 2rem;
+      padding: .35rem .6rem;
+      border: 1px solid var(--border-color);
+      border-radius: .3rem;
+      background: var(--body-bg);
+      color: var(--link-fg);
+      cursor: pointer;
+      font-size: .875rem;
+      line-height: 1.2;
+    }
+    #changelist a.carrier-config-link {
+      display: inline-flex;
+      align-items: center;
+      background: var(--button-bg);
+      border-color: var(--button-bg);
+      color: var(--button-fg);
+    }
+    #changelist a.carrier-config-link:hover { background: var(--button-hover-bg); }
+    .carrier-row-button:hover { border-color: var(--link-fg); }
+    .carrier-save { display: flex; justify-content: flex-end; margin: .75rem 0; }
     @media (max-width: 767px) {
       #changelist #toolbar form > div { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
       #changelist #toolbar #searchbar { flex: 1; width: 0; min-width: 4rem; }
-      #changelist #toolbar { box-sizing: border-box; }
-
-      #result_list, #result_list .carrier-group, #result_list .carrier-main { display: block; width: 100%; }
-      #result_list thead { display: none; }
-      #result_list .carrier-main { display: flex; flex-wrap: wrap; box-sizing: border-box; border: 1px solid var(--border-color); border-radius: 6px; margin-bottom: .5rem; }
-      #result_list .carrier-main > th, #result_list .carrier-main > td, #result_list .carrier-main > :first-child, #result_list .carrier-main > :last-child { border: 0; border-radius: 0; }
-      #result_list .carrier-identity { width: auto; flex: 1 1 65%; box-sizing: border-box; }
-      #result_list .carrier-services-cell { flex: 1 1 100%; order: 3; box-sizing: border-box; }
-      #result_list .carrier-services-cell::before { content: 'Services'; display: block; font-weight: bold; margin-bottom: .6rem; }
-      #result_list .carrier-active { width: auto; }
-      #result_list .carrier-active::before { content: 'Active'; display: block; margin-bottom: .5rem; }
-      #result_list .action-checkbox { width: auto; }
+      #changelist #toolbar, #changelist .paginator { box-sizing: border-box; }
+      .carrier-workspace { grid-template-columns: minmax(0, 1fr); }
+      .carrier-identity { grid-template-columns: minmax(4.5rem, 1fr) minmax(0, 2fr); }
+      .carrier-identity .carrier-active { grid-column: 1 / -1; padding-top: 0; }
     }
-    .carrier-save { margin: .75rem 0; }
   </style>
-{% endblock %}
-
-{% block object-tools-items %}
-  {% if carrier_can_view_configs %}
-    <li><a href="{% url 'admin:carriers_clientcarrierconfig_changelist' %}">{% translate "Client carrier configs" %}</a></li>
-  {% endif %}
-  {{ block.super }}
 {% endblock %}
 
 {% block result_list %}
@@ -60,97 +125,188 @@
   {% if carrier_save_error %}<p class="errornote" role="alert">{{ carrier_save_error }}</p>{% endif %}
   {% if carrier_form_errors %}<p class="errornote" role="alert">{% translate "Please correct the errors below." %}</p>{% endif %}
   {% if carrier_rows %}
-    <div class="results">
-      <table id="result_list">
-        <thead>
-          <tr>
-            {% for header in carrier_headers|slice:":-3" %}
-              <th scope="col"{{ header.class_attrib }}>{% include "admin/carriers/carrier/sort_heading.html" %}</th>
-            {% endfor %}
-            <th scope="col"><div class="carrier-heading"><span>{% translate "Carrier" %}</span>{% for header in carrier_headers|slice:"-3:-1" %}{% include "admin/carriers/carrier/sort_heading.html" %}{% endfor %}</div></th>
-            <th scope="col"><div class="text"><span>{% translate "Services" %}</span></div></th>
-            {% for header in carrier_headers|slice:"-1:" %}<th scope="col"{{ header.class_attrib }}>{% include "admin/carriers/carrier/sort_heading.html" %}</th>{% endfor %}
-          </tr>
-        </thead>
-        {% for row in carrier_rows %}
-          <tbody class="carrier-group">
-            <tr class="carrier-main">
-              {% if row.checkbox %}<td class="action-checkbox">{{ row.checkbox }}</td>{% endif %}
-              <th scope="row" class="carrier-identity">
-                {% if row.form %}
-                  {{ row.form.non_field_errors }}
-                  {{ row.form.code.errors }}
-                  <div class="carrier-code"><label for="{{ row.form.code.id_for_label }}">{% translate "Code" %}</label>{{ row.form.code }}</div>
-                  {{ row.form.name.errors }}
-                  <label for="{{ row.form.name.id_for_label }}">{% translate "Name" %}</label>{{ row.form.name }}
-                {% else %}<strong>{{ row.object.code }}</strong><br>{{ row.object.name }}{% endif %}
-              </th>
-              <td class="carrier-services-cell">
-                <div class="carrier-services">
-                  {% for service in row.services %}{% include "admin/carriers/carrier/service_row.html" %}{% endfor %}
-                  {% if row.new_service %}<template>{% include "admin/carriers/carrier/service_row.html" with service=row.new_service %}</template>{% endif %}
+    <div class="carrier-workspace" data-selected-carrier="{{ carrier_selection }}">
+      <section class="carrier-picker" aria-labelledby="carrier-picker-title">
+        <h2 class="carrier-panel-title" id="carrier-picker-title">{% translate "Carriers" %}</h2>
+        <table id="result_list">
+          <thead>
+            <tr>
+              {% for header in carrier_headers|slice:":-3" %}
+                <th scope="col"{{ header.class_attrib }}>{% include "admin/carriers/carrier/sort_heading.html" %}</th>
+              {% endfor %}
+              <th scope="col">
+                <div class="carrier-sort">
+                  {% for header in carrier_headers|slice:"-3:" %}{% include "admin/carriers/carrier/sort_heading.html" %}{% endfor %}
                 </div>
-                {% if row.new_service %}<button type="button" class="carrier-row-button carrier-add" data-add-service aria-label="{% blocktranslate with code=row.object.code %}Add service for {{ code }}{% endblocktranslate %}">+ {% translate "Add service" %}</button>{% endif %}
-              </td>
-              <td class="carrier-active">
-                {% if row.form %}
-                  {{ row.form.active.errors }}
-                  <label class="visually-hidden" for="{{ row.form.active.id_for_label }}">{% translate "Carrier active" %} ({{ row.object.code }})</label>{{ row.form.active }}
-                {% else %}{{ row.object.active|yesno:"Yes,No" }}{% endif %}
-              </td>
+              </th>
             </tr>
+          </thead>
+          <tbody>
+            {% for row in carrier_rows %}
+              <tr>
+                {% if row.checkbox %}<td class="action-checkbox">{{ row.checkbox }}</td>{% endif %}
+                <td class="carrier-pick-cell">
+                  <a class="carrier-picker-link" href="#carrier-{{ row.object.pk }}">
+                    <strong>{{ row.object.name|default:row.object.code }}</strong>
+                    <small>{{ row.object.code }}</small>
+                  </a>
+                </td>
+              </tr>
+            {% endfor %}
           </tbody>
+        </table>
+      </section>
+      <div class="carrier-details">
+        {% for row in carrier_rows %}
+          <section class="carrier-detail" id="carrier-{{ row.object.pk }}" aria-labelledby="carrier-title-{{ row.object.pk }}">
+            <h2 class="carrier-panel-title" id="carrier-title-{{ row.object.pk }}" tabindex="-1">{{ row.object.name|default:row.object.code }}</h2>
+            <div class="carrier-detail-body">
+              {{ row.form.non_field_errors }}
+              <div class="carrier-identity">
+                {% if row.form %}
+                  <div>
+                    <label for="{{ row.form.code.id_for_label }}">{% translate "Code" %}</label>
+                    {{ row.form.code.errors }}{{ row.form.code }}
+                  </div>
+                  <div>
+                    <label for="{{ row.form.name.id_for_label }}">{% translate "Carrier name" %}</label>
+                    {{ row.form.name.errors }}{{ row.form.name }}
+                  </div>
+                  <div>
+                    <label for="{{ row.form.residential_fee.id_for_label }}">{% translate "Residential fee ($)" %}</label>
+                    {{ row.form.residential_fee.errors }}{{ row.form.residential_fee }}
+                  </div>
+                  <div class="carrier-active">
+                    {{ row.form.active.errors }}
+                    <label class="carrier-toggle" for="{{ row.form.active.id_for_label }}">{{ row.form.active }} {% translate "Carrier active" %}</label>
+                  </div>
+                {% else %}
+                  <div><strong>{% translate "Code" %}</strong><br>{{ row.object.code }}</div>
+                  <div><strong>{% translate "Carrier name" %}</strong><br>{{ row.object.name }}</div>
+                  <div><strong>{% translate "Residential fee ($)" %}</strong><br>{{ row.object.residential_fee }}</div>
+                  <div><strong>{% translate "Carrier active" %}</strong><br>{{ row.object.active|yesno:_('Yes,No') }}</div>
+                {% endif %}
+              </div>
+              <div class="carrier-services-heading">
+                <h3>{% translate "Services" %}</h3>
+                {% if row.new_service %}<button type="button" class="carrier-row-button" data-add-service aria-label="{% blocktranslate with code=row.object.code %}Add service for {{ code }}{% endblocktranslate %}">+ {% translate "Add service" %}</button>{% endif %}
+              </div>
+              <div class="carrier-services">
+                {% for service in row.services %}{% include "admin/carriers/carrier/service_row.html" %}{% endfor %}
+                {% if row.new_service %}<template data-service-template>{% include "admin/carriers/carrier/service_row.html" with service=row.new_service %}</template>{% endif %}
+              </div>
+              {% for section in row.charge_sections %}
+                {% include "admin/carriers/carrier/charge_section.html" with carrier=row.object %}
+              {% endfor %}
+            </div>
+          </section>
         {% endfor %}
-      </table>
+        {% if carrier_has_forms %}
+          <div class="carrier-save">
+            <input type="hidden" name="carrier_selection">
+            <input type="hidden" name="carrier_snapshot" value="{{ carrier_snapshot }}">
+            <input type="hidden" name="charge_snapshot" value="{{ charge_snapshot }}">
+            <input type="submit" name="_save" value="{% translate 'Save changes' %}" class="default">
+          </div>
+        {% endif %}
+      </div>
     </div>
     <script>
-      const carrierTable = document.getElementById('result_list');
-      let serviceIndex = 0;
+      (() => {
+        const workspace = document.querySelector('.carrier-workspace');
+        const form = workspace.closest('form');
+        const pickerLinks = [...workspace.querySelectorAll('.carrier-picker-link')];
+        const panels = [...workspace.querySelectorAll('.carrier-detail')];
+        let selected;
 
-      carrierTable.addEventListener('input', (event) => {
-        if (event.target.name && event.target.name.endsWith('-service_code')) {
-          event.target.closest('.carrier-service').querySelector('[data-service-label]').textContent = event.target.value || 'New service';
-        }
-      });
-
-      carrierTable.addEventListener('click', (event) => {
-        const button = event.target.closest('[data-add-service], [data-cancel-service]');
-        if (!button) return;
-
-        const group = button.closest('.carrier-group');
-        if (button.hasAttribute('data-cancel-service')) {
-          button.closest('.carrier-service').remove();
-          group.querySelector('[data-add-service]').focus();
-          return;
-        }
-
-        const template = group.querySelector('template');
-        const draft = template.content.cloneNode(true);
-        const code = draft.querySelector('[name$="-service_code"]');
-        do {
-          serviceIndex += 1;
-        } while (document.getElementById(code.id.replace('__index__', serviceIndex)));
-        for (const field of draft.querySelectorAll('[name], [id], [for]')) {
-          for (const attribute of ['name', 'id', 'for']) {
-            if (field.hasAttribute(attribute)) {
-              field.setAttribute(attribute, field.getAttribute(attribute).replace('__index__', serviceIndex));
-            }
+        function selectCarrier(panel) {
+          selected = panel;
+          for (const candidate of panels) candidate.hidden = candidate !== panel;
+          for (const link of pickerLinks) {
+            if (link.hash === '#' + panel.id) link.setAttribute('aria-current', 'true');
+            else link.removeAttribute('aria-current');
           }
         }
-        template.before(draft);
-        code.focus();
-      });
+        let draftIndex = 0;
+
+        function addDraft(template) {
+          const draft = template.content.cloneNode(true);
+          draftIndex += 1;
+          for (const field of draft.querySelectorAll('[name], [id], [for]')) {
+            for (const attribute of ['name', 'id', 'for']) {
+              if (field.hasAttribute(attribute)) {
+                field.setAttribute(attribute, field.getAttribute(attribute).replace('__index__', draftIndex));
+              }
+            }
+          }
+          const firstInput = draft.querySelector('input');
+          template.before(draft);
+          firstInput.focus();
+        }
+
+        for (const input of workspace.querySelectorAll('[name^="new-"]')) {
+          const match = input.name.match(/^new-\w+-\d+-(\d+)-/);
+          if (match) draftIndex = Math.max(draftIndex, Number(match[1]));
+        }
+
+        const restoredCarrier = panels.find((panel) => '#' + panel.id === location.hash);
+        const errorPanel = workspace.querySelector('.carrier-detail .errorlist')?.closest('.carrier-detail');
+        const previousPanel = document.getElementById(workspace.dataset.selectedCarrier);
+        selectCarrier(errorPanel || restoredCarrier || previousPanel || panels[0]);
+
+        form.addEventListener('submit', () => {
+          const selection = form.elements.carrier_selection;
+          if (selection) selection.value = selected.id;
+        });
+
+        let revealedInvalidField = false;
+        form.addEventListener('invalid', (event) => {
+          const panel = event.target.closest('.carrier-detail');
+          if (!panel || revealedInvalidField) return;
+          revealedInvalidField = true;
+          selectCarrier(panel);
+          queueMicrotask(() => { revealedInvalidField = false; });
+        }, true);
+
+        workspace.addEventListener('click', (event) => {
+          const picker = event.target.closest('.carrier-picker-link');
+          if (picker && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+            event.preventDefault();
+            selectCarrier(document.getElementById(picker.hash.slice(1)));
+            history.replaceState(null, '', picker.hash);
+            if (event.detail === 0) selected.querySelector('.carrier-panel-title').focus({preventScroll: true});
+            if (window.matchMedia('(max-width: 767px)').matches) selected.scrollIntoView({block: 'nearest'});
+            return;
+          }
+          const button = event.target.closest('[data-add-service], [data-cancel-service]');
+          if (button) {
+            const group = button.closest('.carrier-detail');
+            if (button.hasAttribute('data-cancel-service')) {
+              button.closest('.carrier-service').remove();
+              group.querySelector('[data-add-service]').focus();
+            } else {
+              addDraft(group.querySelector('[data-service-template]'));
+            }
+            return;
+          }
+          const chargeButton = event.target.closest('[data-add-charge], [data-cancel-charge]');
+          if (!chargeButton) return;
+          const section = chargeButton.closest('.carrier-charges');
+          const add = section.querySelector('[data-add-charge]');
+          const empty = section.querySelector('[data-charge-empty]');
+          if (chargeButton.hasAttribute('data-cancel-charge')) {
+            chargeButton.closest('tr').remove();
+            add.disabled = false;
+            if (empty) empty.hidden = Boolean(section.querySelector('[data-charge-row]'));
+            add.focus();
+          } else {
+            addDraft(section.querySelector('template'));
+            if (empty) empty.hidden = true;
+            add.disabled = section.dataset.kind === 'tailgate';
+          }
+        });
+      })();
     </script>
   {% endif %}
   {% if action_form and actions_on_bottom and cl.show_admin_actions %}{% admin_actions %}{% endif %}
-{% endblock %}
-
-{% block pagination %}
-  {% if carrier_has_forms %}
-    <div class="carrier-save">
-      <input type="hidden" name="carrier_snapshot" value="{{ carrier_snapshot }}">
-      <input type="submit" name="_save" value="{% translate 'Save changes' %}" class="default">
-    </div>
-  {% endif %}
-  {{ block.super }}
 {% endblock %}

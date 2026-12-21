@@ -1,0 +1,130 @@
+{% extends "admin/base_site.html" %}
+{% load admin_list static %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'admin/css/changelists.css' %}">
+  <link rel="stylesheet" href="{% static 'clients/admin/commercial-group-workspace.css' %}">
+{% endblock %}
+
+{% block extrahead %}
+  {{ block.super }}
+  <script src="{% static 'admin/js/filters.js' %}" defer></script>
+  <script src="{% static 'clients/admin/commercial-group-workspace.js' %}" defer></script>
+{% endblock %}
+
+{% block breadcrumbs %}
+  <div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">Home</a> &rsaquo;
+    <a href="{% url 'admin:clients_customer_changelist' %}">Customers</a> &rsaquo; {{ title }}
+  </div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main" class="commercial-workspace">
+  {{ workspace_state|json_script:"commercial-workspace-state" }}
+  <form id="commercial-workspace-form" method="post" data-user="{{ user.pk }}"
+        data-selection-name="{{ action_checkbox_name }}">
+    {% csrf_token %}
+    <input type="hidden" name="association_token" value="{{ association_token }}">
+    <div id="commercial-workspace-selection"></div>
+    {% if review_error %}<p class="errornote" role="alert">{{ review_error }}</p>{% endif %}
+    {{ form.non_field_errors }}
+
+    <div class="commercial-workspace-panels">
+      <section class="module" aria-labelledby="commercial-workspace-create">
+        <h2 id="commercial-workspace-create">Find or create a group</h2>
+        <div class="commercial-workspace-panel-body">
+          <label for="commercial-workspace-group-search">Search customers or groups</label>
+          <input id="commercial-workspace-group-search" type="search" autocomplete="off"
+                 placeholder="Enter a code or name">
+          <p id="commercial-workspace-search-status" role="status"></p>
+          <ul id="commercial-workspace-results" hidden></ul>
+          {% if workspace_state.canCreateGroup %}
+          <button type="button" class="button" id="commercial-workspace-show-create" hidden>Create group</button>
+          <div id="commercial-workspace-new-group"{% if not creating %} hidden{% endif %}>
+            {{ creation_form.name.label_tag }}{{ creation_form.name }}{{ creation_form.name.errors }}
+            <button type="submit" class="button" name="workspace_action" value="create" formnovalidate>Create group</button>
+            <button type="button" class="button" id="commercial-workspace-cancel-create">Cancel</button>
+          </div>
+          {% endif %}
+          {{ form.commercial_customer }}{{ form.commercial_customer.errors }}
+          {{ form.new_code.errors }}{{ form.new_name.errors }}
+          <div id="commercial-workspace-destination" hidden>
+            <strong>Group for selected customers</strong>
+            <span id="commercial-workspace-destination-name"></span>
+            <button type="button" class="button" id="commercial-workspace-clear-group">Clear group</button>
+          </div>
+          <div id="commercial-workspace-confirm"{% if not form.confirm_moves.errors %} hidden{% endif %}>
+            <label><input type="checkbox" name="confirm_moves" id="id_confirm_moves">
+              Confirm moving customers from their current group</label>
+            {{ form.confirm_moves.errors }}
+          </div>
+          <button type="submit" class="button" id="commercial-workspace-save" disabled>Save assignment</button>
+        </div>
+      </section>
+
+      <section class="module" aria-labelledby="commercial-workspace-selected">
+        <h2 id="commercial-workspace-selected">Selected customers</h2>
+        <div class="commercial-workspace-panel-body">
+          <div class="commercial-workspace-summary">
+            <span id="commercial-workspace-count" role="status">No customers selected</span>
+            <button type="button" class="button" id="commercial-workspace-clear" disabled>Clear selection</button>
+          </div>
+          <div class="commercial-workspace-scroll">
+            <table id="commercial-workspace-review" hidden>
+              <thead><tr><th scope="col">Customer</th><th scope="col">Current group</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </form>
+
+  <h2 class="commercial-workspace-list-title">Customers</h2>
+  <div class="module{% if cl.has_filters %} filtered{% endif %}" id="changelist">
+    <div class="changelist-form-container">
+      {% search_form cl %}
+      <div class="results">
+        <table id="result_list">
+          <thead><tr>
+            <th scope="col" class="action-checkbox-column">
+              <input type="checkbox" id="commercial-workspace-all" aria-label="Select all filtered customers" disabled>
+            </th>
+            <th scope="col">Code</th>
+            <th scope="col">Customer</th>
+            <th scope="col">Current group</th>
+          </tr></thead>
+          <tbody>
+          {% for customer in cl.result_list %}
+            <tr>
+              <td>{% if not customer.is_special and customer.code != '*' %}
+                <input type="checkbox" data-commercial-customer="{{ customer.pk }}" aria-label="Select {{ customer.code }}">
+              {% endif %}</td>
+              <td>{{ customer.code }}</td>
+              <td>{{ customer.name }}</td>
+              <td>{{ customer.commercial_section.commercial_customer|default:"No group" }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4">No customers match these filters.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% pagination cl %}
+    </div>
+    {% if cl.has_filters %}
+      <nav id="changelist-filter" aria-labelledby="changelist-filter-header">
+        <h2 id="changelist-filter-header">Filter</h2>
+        {% if cl.has_active_filters %}
+          <div id="changelist-filter-extra-actions"><h3>
+            <a href="{{ cl.clear_all_filters_qs }}">&#10006; Clear all filters</a>
+          </h3></div>
+        {% endif %}
+        {% for spec in cl.filter_specs %}{% admin_list_filter cl spec %}{% endfor %}
+      </nav>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

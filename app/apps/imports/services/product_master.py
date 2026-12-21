@@ -1,6 +1,6 @@
 """Read-only validation of company-wide Translogic Product Master workbooks."""
 
-from collections import Counter
+from collections import Counter, defaultdict
 from hashlib import sha256
 from decimal import Decimal
 
@@ -10,7 +10,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.clients.models import Customer
-from apps.imports.models import ExternalDataFile, ProductMaster, ProductSourceRow
+from apps.imports.models import ExternalDataFile, ProductMaster, ProductMasterCorrection, ProductSourceRow
 from apps.imports.services.product_file_adapters import read_product_file
 from apps.imports.services.product_dimensions import (
     cubic_dimension_confirmation_factor,
@@ -58,7 +58,7 @@ def register_product_master_snapshot(content, filename, *, actor=None):
     return validate_product_master(master.pk, actor=actor), True
 
 
-def new_product_warnings(row, client):
+def new_product_warnings(row, client, *, confirmation_factor=None):
     """Validate Source-only values against the existing operational Product model."""
     if row['status'] != 'SOURCE_ONLY':
         return ['Product already exists or Source SKU is duplicated.']
@@ -78,7 +78,8 @@ def new_product_warnings(row, client):
     if any(source.get(key) is None or source[key] <= 0
            for key in ('weight_kg', 'cubic_m3')):
         warnings.append('New Products require positive weight and cubic.')
-    confirmation_factor = cubic_dimension_confirmation_factor(client)
+    if confirmation_factor is None:
+        confirmation_factor = cubic_dimension_confirmation_factor()
     if has_large_cubic_dimension_difference(
         source.get('length_m'), source.get('width_m'), source.get('height_m'),
         source.get('cubic_m3'),
@@ -101,7 +102,7 @@ def new_product_warnings(row, client):
 
 
 @transaction.atomic
-def import_new_products_from_master(master, customer, selected_rows, *, actor=None, request=None):
+def import_new_products_from_master(master, customer, selected_rows, *, actor=None, request=None, automatic=False, customer_records=None):
     """Bridge an approved selection into the existing draft, Apply and audit workflow."""
     master = ProductMaster.objects.select_for_update().get(pk=master.pk, status='VALIDATED')
     expected_client_id = customer.linked_client_id
@@ -110,7 +111,9 @@ def import_new_products_from_master(master, customer, selected_rows, *, actor=No
     customer = Customer.objects.select_for_update().get(pk=customer.pk)
     if not expected_client_id or customer.linked_client_id != expected_client_id:
         raise SourceImportError('Customer linkage changed. Review the selection again.')
-    refreshed, invalid = reconciliation_rows_for_customer(master, customer, include_invalid=True)
+    refreshed, invalid = reconciliation_rows_for_customer(
+        master, customer, include_invalid=True, customer_records=customer_records,
+    )
     if invalid:
         # Invalid rows stay outside staging; their SKU must not be imported via another row.
         invalid_skus = {row['product_code_normalized'] for row in invalid}
@@ -124,19 +127,31 @@ def import_new_products_from_master(master, customer, selected_rows, *, actor=No
                               status='VALIDATED', original_filename=master.original_filename)
     rows, _ = build_workspace(source, source_rows=refreshed,
                               pending_rejected=0, include_decisions=False)
+    confirmation_factor = cubic_dimension_confirmation_factor()
     by_sku = {row['sku']: row for row in rows if row['status'] == 'SOURCE_ONLY'
               and row['sku'] not in invalid_skus
-              and not new_product_warnings(row, customer.linked_client)}
+              and not new_product_warnings(
+                  row, customer.linked_client, confirmation_factor=confirmation_factor,
+              )}
     if requested - by_sku.keys():
         raise SourceImportError('Selection changed or includes an ineligible Product. Review again.')
     staged = [by_sku[sku]['source'] for sku in selected_rows]
+    corrections = _customer_corrections(master, customer)
+    correction_validations = {}
+    for sku, source_row in zip(selected_rows, staged):
+        validation_id = corrections.get(str(source_row.source_row_number), {}).get('validation_event_id')
+        if validation_id:
+            correction_validations[sku] = validation_id
+    summary = {'product_master_id': master.pk, 'product_master_sha256': master.sha256,
+               'customer_code': customer.code, 'source_row_numbers': [row.source_row_number for row in staged]}
+    if correction_validations:
+        summary['correction_validations'] = correction_validations
     external_file = ExternalDataFile.objects.create(
         client=customer.linked_client, file_type='PRODUCTS', status='VALIDATED',
         source_method='COMMAND', original_filename=master.original_filename,
         uploaded_by=actor, validated_by=actor, validated_at=timezone.now(),
         sha256=master.sha256,
-        import_summary={'product_master_id': master.pk, 'product_master_sha256': master.sha256,
-                        'customer_code': customer.code, 'source_row_numbers': [r.source_row_number for r in staged]},
+        import_summary=summary,
     )
     ProductSourceRow.objects.bulk_create([
         ProductSourceRow(**{field.attname: getattr(source_row, field.attname)
@@ -149,7 +164,8 @@ def import_new_products_from_master(master, customer, selected_rows, *, actor=No
         external_file, skus=selected_rows,
         field_decisions={key: 'SOURCE' for key in (
             'name', 'description', 'dimensions', 'weight', 'cubic', 'freight_type')},
-        notes=f'Product Master #{master.pk} Source-only import; reviewed in Preview.',
+        notes=f'Product Master #{master.pk} Source-only import; '
+        f'{"validated automatically from FTP" if automatic else "reviewed in Preview"}.',
         actor=actor, request=request,
     )
     plan = build_product_apply_plan(external_file.pk)
@@ -160,7 +176,44 @@ def import_new_products_from_master(master, customer, selected_rows, *, actor=No
     return external_file, batch
 
 
-def reconciliation_rows_for_customer(master, customer, *, include_invalid=False):
+def read_stored_product_master(master):
+    master.original_file.open('rb')
+    try:
+        content = master.original_file.read()
+    finally:
+        master.original_file.close()
+    if sha256(content).hexdigest() != master.sha256:
+        raise SourceImportError('The stored Product Master does not match its upload checksum.')
+    return content
+
+
+def _read_product_master(content, filename):
+    source = read_product_file(
+        content, filename, aliases=PRODUCT_ALIASES,
+        required_fields=PRODUCT_REQUIRED_FIELDS,
+        expected_csv_column_count=PRODUCT_CSV_COLUMN_COUNT,
+    )
+    if not any(str(header).strip().lower() in {'customer', 'customer code', 'customer_code'}
+               for header in source.headers):
+        raise SourceImportError('Product Master requires a CUSTOMER column.')
+    return source
+
+
+def product_master_records_by_customer(master):
+    source = _read_product_master(read_stored_product_master(master), master.original_filename)
+    grouped = defaultdict(list)
+    for record in source.records:
+        grouped[normalize_customer(record.get('customer'))].append(record)
+    return grouped
+
+
+def _customer_corrections(master, customer):
+    return ProductMasterCorrection.objects.filter(
+        master=master, customer=customer,
+    ).values_list('rows', flat=True).first() or {}
+
+
+def reconciliation_rows_for_customer(master, customer, *, include_invalid=False, customer_records=None):
     """Return unsaved source rows for one currently linked Customer.
 
     Preserve the existing Calculator Customer access/authorisation rules.
@@ -170,25 +223,14 @@ def reconciliation_rows_for_customer(master, customer, *, include_invalid=False)
     """
     if master.status != 'VALIDATED' or not customer.linked_client_id:
         raise SourceImportError('A validated Product Master and linked Customer are required.')
-    master.original_file.open('rb')
-    try:
-        content = master.original_file.read()
-    finally:
-        master.original_file.close()
-    if sha256(content).hexdigest() != master.sha256:
-        raise SourceImportError('The stored Product Master does not match its upload checksum.')
-    source = read_product_file(
-        content, master.original_filename, aliases=PRODUCT_ALIASES,
-        required_fields=PRODUCT_REQUIRED_FIELDS,
-        expected_csv_column_count=PRODUCT_CSV_COLUMN_COUNT,
-    )
-    if not any(str(header).strip().lower() in {'customer', 'customer code', 'customer_code'}
-               for header in source.headers):
-        raise SourceImportError('Product Master requires a CUSTOMER column.')
-    selected = [record for record in source.records
-                if normalize_customer(record.get('customer')) == customer.code]
+    selected = customer_records
+    if selected is None:
+        selected = product_master_records_by_customer(master).get(customer.code)
     if not selected:
         raise SourceImportError('No Product Master rows belong to this Customer.')
+    corrections = _customer_corrections(master, customer)
+    selected = [corrections.get(str(record['_row_number']), {}).get('record', record)
+                for record in selected]
     parsed, _errors, _duplicates, _empty, _missing_customer = _parse_product_records(
         selected,
         with_customer=True,
@@ -209,21 +251,7 @@ def validate_product_master(master_id, *, actor=None):
     if master.status == 'VALIDATED':
         raise SourceImportError('This Product Master is already validated. Upload a new snapshot.')
     try:
-        master.original_file.open('rb')
-        try:
-            content = master.original_file.read()
-        finally:
-            master.original_file.close()
-        if sha256(content).hexdigest() != master.sha256:
-            raise SourceImportError('The stored Product Master does not match its upload checksum.')
-        source = read_product_file(
-            content, master.original_filename, aliases=PRODUCT_ALIASES,
-            required_fields=PRODUCT_REQUIRED_FIELDS,
-            expected_csv_column_count=PRODUCT_CSV_COLUMN_COUNT,
-        )
-        if not any(str(header).strip().lower() in {'customer', 'customer code', 'customer_code'}
-                   for header in source.headers):
-            raise SourceImportError('Product Master requires a CUSTOMER column.')
+        source = _read_product_master(read_stored_product_master(master), master.original_filename)
         records = source.records
         omitted_without_customer = sum(
             1 for row in records if not normalize_customer(row.get('customer'))

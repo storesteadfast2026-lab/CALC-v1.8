@@ -18,7 +18,7 @@ def validate_product_selection(client, sku, customer_code='', product_id=None):
             'This product is unavailable for calculation. '
             'For an accurate quote, please call Steadfast Contact Center or Customer Service.'
         )
-    contact_message = operational_product_contact_message(product, client)
+    contact_message = operational_product_contact_message(product)
     if contact_message:
         raise ValueError(contact_message)
     return product

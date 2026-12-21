@@ -1,0 +1,18 @@
+.assignment-table {
+  width: 100%;
+  max-width: 52rem;
+  table-layout: fixed;
+}
+
+.assignment-table-select {
+  width: clamp(3.5rem, 8vw, 4.75rem);
+}
+
+.assignment-table-name {
+  width: 42%;
+}
+
+.assignment-table th,
+.assignment-table td {
+  overflow-wrap: anywhere;
+}

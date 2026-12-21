@@ -1,10 +1,97 @@
 /* Navigation shortcuts only. Page-level Add controls remain available. */
-#nav-sidebar .addlink, #nav-sidebar td:has(> .addlink), .dashboard .module td:has(> .addlink) {display:none}
+#nav-sidebar .addlink,
+#nav-sidebar td:has(> .addlink),
+.dashboard #content-main > .module tr > th + td {
+  display: none;
+}
+.dashboard #content-main > .module tr > td:last-child {
+  width: 5.5em;
+  min-width: 5.5em;
+}
+.login.two-step-login #container {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: calc(100% - 2rem);
+  margin-block: clamp(1.5rem, 10vh, 6.25rem);
+}
+.two-step-login #site-name {
+  justify-content: center;
+  text-align: center;
+}
+.two-step-login .authenticator-setup {
+  margin-bottom: 1rem;
+  padding: 12px;
+  border: 1px solid var(--hairline-color);
+  border-radius: 4px;
+  background: var(--darkened-bg);
+}
+.two-step-login .authenticator-setup h2 {
+  margin: 0 0 8px;
+  font-size: 0.875rem;
+}
+.two-step-login .authenticator-setup img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto 12px;
+  background: #fff;
+}
+.two-step-login .authenticator-setup input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 4px 0 8px;
+  padding: 8px;
+  font-family: monospace;
+}
+.two-step-login .authenticator-setup button[hidden] {
+  display: none;
+}
+.two-step-login #authenticator-copy-status:not(:empty) {
+  margin-top: 6px;
+}
+.two-step-login .form-row #id_code {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px;
+  font-size: 1rem;
+}
+.two-step-login .submit-row input[type="submit"] {
+  width: 100%;
+}
+.two-step-login .two-step-back {
+  margin: 1em 0 0;
+}
 /* Hide related-record edit, add and view shortcuts beside existing selectors. */
 .related-widget-wrapper .change-related,
 .related-widget-wrapper .add-related,
 .related-widget-wrapper .view-related {display:none !important}
 .admin-autosave-status {padding:10px 12px; border:1px solid var(--hairline-color); border-radius:4px; margin:12px 0; color:var(--body-fg)}
+#admin-notification-dialog {
+  width: min(36rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  box-sizing: border-box;
+  padding: 1.5rem;
+  border: 1px solid var(--hairline-color);
+  border-radius: 8px;
+  background: var(--body-bg);
+  color: var(--body-fg);
+  box-shadow: 0 12px 36px rgb(0 0 0 / 25%);
+}
+#admin-notification-dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+#admin-notification-title {
+  margin: 0 0 1rem;
+}
+#admin-notification-dialog .messagelist {
+  margin: 0 0 1rem;
+}
+#admin-notification-dialog form {
+  display: flex;
+  justify-content: flex-end;
+}
 @media(max-width:1024px){
   #changelist-filter{max-width:190px}
   #changelist .changelist-form-container{min-width:0}

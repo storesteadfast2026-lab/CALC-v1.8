@@ -5,7 +5,9 @@ from decimal import Decimal
 
 from apps.imports.models import ProductSourceRow
 from apps.imports.services.xlsx_reader import normalize_product_sku
-from apps.imports.services.product_dimensions import resolve_product_dimensions
+from apps.imports.services.product_dimensions import (
+    effective_dimension_fallback_source, resolve_product_dimensions,
+)
 from apps.products.models import Product
 
 
@@ -28,9 +30,9 @@ def _different(left, right):
     return _decimal(left) != _decimal(right)
 
 
-def _source_values(source, client):
+def source_product_values(source, fallback_source):
     length_m, width_m, height_m, dimension_source, fallback_used = (
-        resolve_product_dimensions(source, client)
+        resolve_product_dimensions(source, fallback_source=fallback_source)
     )
     return {
         'name': source.name,
@@ -65,8 +67,8 @@ def _operational_values(product):
     }
 
 
-def _matched_row(source, product, duplicate_count, client):
-    source_values = _source_values(source, client)
+def _matched_row(source, product, duplicate_count, fallback_source):
+    source_values = source_product_values(source, fallback_source)
     operational_values = _operational_values(product)
     warnings = []
     changed_fields = []
@@ -112,7 +114,9 @@ def _matched_row(source, product, duplicate_count, client):
     }
 
 
-def build_product_reconciliation(external_file, *, source_rows=None, pending_rejected=None):
+def build_product_reconciliation(
+    external_file, *, source_rows=None, pending_rejected=None, fallback_source=None,
+):
     """Compare reference staging against Product without changing either table."""
     if source_rows is None:
         source_rows = list(
@@ -121,9 +125,11 @@ def build_product_reconciliation(external_file, *, source_rows=None, pending_rej
         )
     else:
         source_rows = sorted(source_rows, key=lambda row: row.source_row_number)
+    client = external_file.client
+    fallback_source = fallback_source or effective_dimension_fallback_source(client)
     products = {
         normalize_product_sku(product.sku): product
-        for product in Product.objects.filter(client=external_file.client).order_by('sku')
+        for product in Product.objects.filter(client=client).order_by('sku')
     }
     source_counts = Counter(row.product_code_normalized for row in source_rows)
     source_skus = set(source_counts)
@@ -144,13 +150,13 @@ def build_product_reconciliation(external_file, *, source_rows=None, pending_rej
                     if source_counts[source.product_code_normalized] > 1
                     else ['FREIGHT_TYPE_REQUIRED']
                 ),
-                'source_values': _source_values(source, external_file.client),
+                'source_values': source_product_values(source, fallback_source),
                 'operational_values': {},
             })
         else:
             rows.append(_matched_row(
                 source, product, source_counts[source.product_code_normalized],
-                external_file.client,
+                fallback_source,
             ))
 
     for normalised_sku, product in products.items():

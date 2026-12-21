@@ -1,0 +1,58 @@
+<form method="post" action="{{ return_url }}" class="commercial-group-form" data-commercial-group-form>
+  {% csrf_token %}
+  {{ form.association_token }}
+  {% if review_error %}<p class="errornote" role="alert">{{ review_error }}</p>{% endif %}
+  {{ form.non_field_errors }}
+  {% if skipped %}<p>Special customers skipped: {{ skipped }}.</p>{% endif %}
+  <input type="hidden" name="action" value="associate_commercial_customer">
+  <input type="hidden" name="select_across" value="0">
+
+  <div class="commercial-group-customers">
+    <table>
+      <caption>{{ rows|length }} selected customer{{ rows|length|pluralize }}</caption>
+      <thead><tr><th scope="col">Customer</th><th scope="col">Current commercial group</th></tr></thead>
+      <tbody>
+        {% for customer, section in rows %}
+          <tr data-customer-code="{{ customer.code }}" data-current-group="{{ section.commercial_customer_id|default_if_none:'' }}">
+            <th scope="row">{{ customer.code }} &middot; {{ customer.name }}</th>
+            <td>{% if section %}{{ section.commercial_customer }}{% else %}No group{% endif %}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% for customer, section in rows %}
+    <input type="hidden" name="{{ action_checkbox_name }}" value="{{ customer.pk }}">
+  {% endfor %}
+
+  <div class="commercial-group-existing">
+    <div data-group-search hidden>
+      <label for="commercial-group-search">Search groups by code or name</label>
+      <input id="commercial-group-search" type="search">
+      <p data-group-search-status role="status" hidden>No matching groups.</p>
+    </div>
+    <div>{{ form.commercial_customer.label_tag }} {{ form.commercial_customer }}</div>
+    {{ form.commercial_customer.errors }}
+  </div>
+  <details data-new-group{% if show_create_fields %} open{% endif %}>
+    <summary>Create a new group</summary>
+    <p>{{ form.new_code.label_tag }} {{ form.new_code }}</p>
+    {{ form.new_code.errors }}
+    <p>{{ form.new_name.label_tag }} {{ form.new_name }}</p>
+    {{ form.new_name.errors }}
+  </details>
+
+  {% if has_linked_rows %}
+    <div class="commercial-group-confirm" data-group-confirm>
+      <p data-group-destination hidden></p>
+      <ul data-group-moves hidden></ul>
+      <p>{{ form.confirm_moves }} {{ form.confirm_moves.label_tag }}</p>
+      {{ form.confirm_moves.errors }}
+    </div>
+  {% endif %}
+  <p data-group-already-linked role="status" hidden>All selected customers are already in this group.</p>
+  <div class="submit-row">
+    <input type="submit" class="default" value="Save commercial group">
+    <a href="{{ return_url }}" class="closelink" data-group-cancel>Cancel</a>
+  </div>
+</form>

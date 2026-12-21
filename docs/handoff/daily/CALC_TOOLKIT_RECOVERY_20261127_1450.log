@@ -1,0 +1,17 @@
+PASS|recovery|existing restored database retained; original backup verified
+START|database migrations|align restored database with installed application
+Operations to perform:
+  Apply all migrations: admin, audit, auth, authentication_gateway, carriers, clients, contenttypes, imports, locations, products, rates, saved_estimates, sessions
+Running migrations:
+  Applying audit.0005_user_activity_view... OK
+PASS|database migrations|no pending migrations
+START|readiness|direct GET /ready/|timeout=90s
+PASS|web readiness|HTTP 200
+PASS|FTP scheduler running
+PASS|release manifest|path=/home/fabian/.aom/releases/CALC.json|code=v1.8.30|database=v1.8.30
+PASS|maintenance disabled|public readiness returned HTTP 200
+VERIFY|/ready/|HTTP 200
+VERIFY|/accounts/login/|HTTP 200
+/steadfastfreight-038dc4c6 running
+/steadfastfreight-038dc4c6-ftp-scheduler running
+VERIFY|original safety backup retained

@@ -1,0 +1,44 @@
+{% extends "admin/login.html" %}
+{% load static %}
+
+{% block extrahead %}
+  {{ block.super }}
+  <meta name="referrer" content="same-origin">
+  {% if setup_key %}
+    <script src="{% static 'js/login_authenticator_setup.js' %}" defer></script>
+  {% endif %}
+{% endblock %}
+
+{% block bodyclass %}{{ block.super }} two-step-login{% endblock %}
+
+{% block content %}
+  <div id="content-main">
+    <h1>{{ title }}</h1>
+    {% if setup_key %}
+      <div class="authenticator-setup">
+        <h2>Set up your authenticator</h2>
+        <p>Scan this QR code with your authenticator app.</p>
+        <img src="{{ setup_qr }}" width="192" height="192" alt="QR code to set up Steadfast Freight">
+        <p>Or add a time-based account named <strong>Steadfast Freight</strong> and enter the setup key manually.</p>
+        <label for="authenticator-setup-key">Setup key</label>
+        <input type="text" id="authenticator-setup-key" value="{{ setup_key }}" dir="ltr" readonly spellcheck="false" autocomplete="off">
+        <button type="button" class="button" id="copy-authenticator-setup-key" hidden>Copy setup key</button>
+        <div id="authenticator-copy-status" role="status"></div>
+      </div>
+    {% endif %}
+    <form method="post">
+      {% csrf_token %}
+      <div class="form-row{% if form.code.errors %} errors{% endif %}">
+        {{ form.code.errors }}
+        {{ form.code.label_tag }}
+        <div class="help" id="{{ form.code.auto_id }}_helptext">{{ form.code.help_text }}</div>
+        {{ form.code }}
+      </div>
+      <div class="submit-row">
+        <input type="submit" value="Verify and sign in">
+      </div>
+    </form>
+    <p class="password-reset-link two-step-back"><a href="{{ login_url }}">Back to sign-in</a></p>
+  </div>
+{% endblock %}
+

@@ -1,0 +1,105 @@
+.commercial-workspace-panels {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+}
+
+.commercial-workspace-panels .module {
+    border: 1px solid var(--hairline-color);
+}
+
+.commercial-workspace-panel-body {
+    padding: 14px;
+}
+
+.commercial-workspace-panel-body label[for="commercial-workspace-group-search"],
+#commercial-workspace-new-group label {
+    display: block;
+    margin-bottom: 4px;
+}
+
+#commercial-workspace-group-search,
+#commercial-workspace-create-name {
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0;
+    padding: 5px 6px;
+}
+
+#commercial-workspace-results {
+    max-height: 17rem;
+    overflow: auto;
+    padding: 0;
+}
+
+#commercial-workspace-results li {
+    list-style: none;
+    padding: 8px 0;
+    border-top: 1px solid var(--hairline-color);
+    overflow-wrap: anywhere;
+}
+
+#commercial-workspace-results strong,
+#commercial-workspace-results span,
+#commercial-workspace-destination-name {
+    display: block;
+}
+
+.commercial-workspace-result-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 5px;
+}
+
+#commercial-workspace-new-group,
+#commercial-workspace-destination,
+#commercial-workspace-confirm {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--hairline-color);
+}
+
+#commercial-workspace-new-group button,
+#commercial-workspace-destination button,
+#commercial-workspace-save {
+    margin-top: 8px;
+}
+
+.commercial-workspace-summary {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+}
+
+.commercial-workspace-scroll {
+    max-height: 18rem;
+    overflow: auto;
+}
+
+.commercial-workspace-scroll table {
+    width: 100%;
+}
+
+.commercial-workspace-list-title {
+    margin: 8px 0;
+}
+
+.commercial-workspace #result_list .action-checkbox-column {
+    width: 2em;
+}
+
+.commercial-workspace button:disabled {
+    opacity: .6;
+    cursor: default;
+}
+
+@media (max-width: 767px) {
+    .commercial-workspace-panels {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

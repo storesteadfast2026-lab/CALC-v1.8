@@ -10,6 +10,7 @@ from django.core.files.base import ContentFile
 from django.db import transaction
 from django.utils import timezone
 
+from apps.clients.models import Client
 from apps.imports.models import ExternalDataFile
 from apps.imports.services.audit import create_audit_event
 
@@ -131,6 +132,7 @@ def _existing_snapshot(*, client, file_type: str, sha256: str):
 @transaction.atomic
 def _create_snapshot(*, client, file_type: str, source_path: Path, content: bytes, actor=None):
     digest = calculate_sha256(content)
+    Client.objects.select_for_update().only('pk').get(pk=client.pk)
     duplicate = _existing_snapshot(client=client, file_type=file_type, sha256=digest)
     if duplicate is not None:
         return duplicate, False
@@ -158,7 +160,13 @@ def _create_snapshot(*, client, file_type: str, source_path: Path, content: byte
     return external_file, True
 
 
-def scan_ftp_inbox(*, client, actor=None, request=None) -> dict:
+def scan_ftp_inbox(*, client, actor=None, request=None, allowed_client_ids=None) -> dict:
+    from apps.imports.services.ftp_automation import shared_ftp_configurations
+    from apps.imports.services.rate_source_load import RATE_SOURCE_TYPES, SUPPORTED_CLIENT
+
+    mappings = shared_ftp_configurations()
+    rate_owner = Client.objects.filter(code__iexact=SUPPORTED_CLIENT).first()
+    default_owner = rate_owner or Client.objects.filter(active=True).order_by('pk').first() or client
     inspection = inspect_ftp_inbox()
     if not inspection['root_exists']:
         raise FtpInboxError(
@@ -181,6 +189,14 @@ def scan_ftp_inbox(*, client, actor=None, request=None) -> dict:
     }
 
     for filename, file_type in ftp_file_map().items():
+        mapping = mappings.get(file_type)
+        if mapping and mapping.filename.casefold() != filename:
+            continue
+        source_client = (rate_owner if file_type in RATE_SOURCE_TYPES else None) or (
+            mapping.client if mapping else default_owner
+        )
+        if allowed_client_ids is not None and source_client.pk not in allowed_client_ids:
+            continue
         source_path = root / filename
         if not source_path.exists() or not source_path.is_file():
             continue
@@ -193,11 +209,11 @@ def scan_ftp_inbox(*, client, actor=None, request=None) -> dict:
                 raise FtpInboxError(f'{source_path.name} is empty.')
 
             previous_snapshot = _latest_snapshot(
-                client=client, file_type=file_type
+                client=source_client, file_type=file_type
             )
 
             external_file, created = _create_snapshot(
-                client=client,
+                client=source_client,
                 file_type=file_type,
                 source_path=source_path,
                 content=content,
@@ -210,10 +226,10 @@ def scan_ftp_inbox(*, client, actor=None, request=None) -> dict:
                     event_type='FTP_INBOX_FILE_REGISTERED',
                     message=(
                         f'FTP inbox registered {source_path.name} '
-                        f'as {file_type} for {client.code}.'
+                        f'as {file_type} for {source_client.code}.'
                     ),
                     actor=actor,
-                    client=client,
+                    client=source_client,
                     external_file=external_file,
                     metadata={
                         'source_method': 'FTP_DROP',

@@ -1,0 +1,66 @@
+{
+  "source": "User production screenshot codex-clipboard-06be6d70-ba4d-4aeb-8cd9-97affc699372.png",
+  "created_utc": "2026-12-06T21:20:06.294381+00:00",
+  "carriers": [
+    {
+      "id": 1,
+      "code": "TEAMEX",
+      "name": "TEAMEX",
+      "active": true
+    },
+    {
+      "id": 2,
+      "code": "KTI",
+      "name": "KTI",
+      "active": true
+    },
+    {
+      "id": 3,
+      "code": "TFMX",
+      "name": "TFMX",
+      "active": true
+    },
+    {
+      "id": 4,
+      "code": "TEAMTAS",
+      "name": "TEAMTAS",
+      "active": true
+    },
+    {
+      "id": 5,
+      "code": "COCHRN",
+      "name": "COCHRN",
+      "active": true
+    },
+    {
+      "id": 6,
+      "code": "STEA",
+      "name": "STEA",
+      "active": true
+    },
+    {
+      "id": 7,
+      "code": "MACHIPE",
+      "name": "MACHIPE",
+      "active": true
+    },
+    {
+      "id": 8,
+      "code": "CUST",
+      "name": "CUST",
+      "active": true
+    },
+    {
+      "id": 9,
+      "code": "MIPEC",
+      "name": "MIPEC",
+      "active": true
+    },
+    {
+      "id": 10,
+      "code": "IPEC",
+      "name": "IPEC",
+      "active": true
+    }
+  ]
+}

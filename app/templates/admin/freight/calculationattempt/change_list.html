@@ -16,6 +16,13 @@
 </div>
 {% endblock %}
 
+{% block object-tools-items %}
+  {{ block.super }}
+  {% if not audit_activity %}
+    <li><a class="button" href="{% url 'admin:freight_calculationattempt_changelist' %}?q={{ cl.query|urlencode }}">{% translate 'Refresh' %}</a></li>
+  {% endif %}
+{% endblock %}
+
 {% block search %}
   {% url 'admin:freight_calculationattempt_changelist' as matrix_url %}
   {% url 'admin:freight_calculationattempt_activity' as activity_url %}
@@ -26,8 +33,8 @@
   </nav>
   <div id="toolbar">
     <form id="changelist-search" method="get" role="search">
-      <label for="searchbar">Route / destination</label>
-      <input id="searchbar" type="search" name="q" value="{{ cl.query }}" placeholder="Origin, destination or postcode" size="32">
+      <label for="searchbar">Route / destination / user</label>
+      <input id="searchbar" type="search" name="q" value="{{ cl.query }}" placeholder="Origin, destination, postcode or username" size="42">
       <input type="submit" value="Search">
       {% if cl.query %}<a href="?">Clear</a>{% endif %}
     </form>
@@ -40,16 +47,24 @@
     {{ block.super }}
   {% else %}
     <div class="results">
-      <table style="width:100%">
+      <table class="route-matrix-list">
         <thead>
-          <tr><th scope="col">Route / destination</th><th scope="col">Calculated at</th><th scope="col">Client</th><th scope="col">Outcome</th><th scope="col">Reference</th></tr>
+          <tr>
+            <th scope="col">User</th>
+            <th scope="col">Route / destination</th>
+            <th scope="col">Calculated at</th>
+            <th scope="col">Customer</th>
+            <th scope="col">Outcome</th>
+          </tr>
         </thead>
         {% for attempt in cl.result_list %}
-          <tbody>
+          <tbody class="route-matrix-calculation">
             <tr>
+              <td>{{ attempt.username|default:"—" }}</td>
               <th scope="row">{% if attempt.origin %}{{ attempt.origin }} &rarr; {% endif %}{{ attempt.destination|default:"Route unavailable" }}</th>
-              <td>{{ attempt.created_at }}</td><td>{{ attempt.client_code|default:"—" }}</td><td>{{ attempt.get_outcome_display }}</td>
-              <td><a href="{% url 'admin:freight_calculationattempt_change' attempt.pk %}">{{ attempt.reference }}</a></td>
+              <td>{{ attempt.created_at }}</td>
+              <td>{{ attempt.client_code|default:"—" }}</td>
+              <td>{{ attempt.get_outcome_display }}</td>
             </tr>
             <tr>
               <td colspan="5">

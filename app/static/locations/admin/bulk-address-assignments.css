@@ -1,0 +1,37 @@
+.address-panel {
+    padding: 14px;
+    border: 1px solid var(--hairline-color);
+    border-radius: 6px;
+}
+.address-panel p:last-child {
+    margin-bottom: 0;
+}
+.address-tools {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: 10px;
+}
+.address-table {
+    overflow-x: auto;
+}
+.address-table table {
+    width: 100%;
+}
+.address-table [hidden] {
+    display: none;
+}
+
+.address-default {
+    margin: 4px 0;
+}
+
+.address-table tr.selected > * {
+    background: var(--selected-row);
+}
+
+#address-assignments button:disabled {
+    cursor: default;
+    opacity: .55;
+}

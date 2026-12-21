@@ -7,6 +7,7 @@ from django.shortcuts import render
 from django.views.csrf import csrf_failure as django_csrf_failure
 
 from .login_forms import GENERIC_LOGIN_ERROR
+from .security_views import SecureSignInMixin
 from .services import CalculatorAccessDenied, get_calculator_profile
 
 
@@ -19,7 +20,7 @@ CSRF_SESSION_MESSAGE = (
 )
 
 
-class CalculatorLoginView(LoginView):
+class CalculatorLoginView(SecureSignInMixin, LoginView):
     """Authenticate only users who currently have calculator entitlement."""
 
     template_name = 'registration/login.html'

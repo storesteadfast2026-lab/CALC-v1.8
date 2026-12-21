@@ -242,9 +242,10 @@ def rows_for_group(rows, group_key):
 
 
 def build_workspace(external_file, *, source_rows=None, pending_rejected=None,
-                    include_decisions=True):
+                    include_decisions=True, fallback_source=None):
     rows, summary = build_product_reconciliation(
         external_file, source_rows=source_rows, pending_rejected=pending_rejected,
+        fallback_source=fallback_source,
     )
     for row in rows:
         apply_freight_type_rule(row)

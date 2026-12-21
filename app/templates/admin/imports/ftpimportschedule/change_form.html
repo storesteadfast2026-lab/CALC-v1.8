@@ -1,6 +1,13 @@
 {% extends "admin/change_form.html" %}
 {% load i18n admin_urls tz %}
 
+{% block object-tools-items %}
+  {% if request.user.is_superuser %}
+    <li><a href="{% url 'admin:imports_ftpimportschedule_cleanup' %}">Master Data Cleanup</a></li>
+  {% endif %}
+  <li><a class="button" href="{% url 'admin:imports_ftpimportschedule_change' original.pk %}">{% translate 'Refresh' %}</a></li>
+{% endblock %}
+
 {% block extrahead %}
 {{ block.super }}
 {% include 'admin/imports/navigation_style.html' %}
@@ -123,7 +130,6 @@
                 </small><br>
               {% endtimezone %}
             {% endif %}
-            <small>{{ row.active_client_count }} active client{{ row.active_client_count|pluralize }}</small>
           {% else %}
             <span class="import-centre-disabled">Not scheduled</span>
           {% endif %}
@@ -181,21 +187,7 @@
       {% endfor %}
     </tbody>
   </table>
-  <div class="submit-row import-centre-actions">
-    <button type="submit" class="default" formaction="{{ check_inbox_url }}" formmethod="post">Check inbox now</button>
-    <span class="help">Processes all enabled client/file mappings immediately.</span>
-  </div>
 </section>
-
-{% if show_customer_imports %}
-<section class="import-centre-section" aria-labelledby="customer-imports-heading">
-  <h2 id="customer-imports-heading">Customer imports</h2>
-  <p>
-    <a class="button" href="{% url 'admin:clients_customer_import' %}">Import Customers</a>
-    <a class="button" href="{% url 'admin:clients_customerimport_changelist' %}">Customer import history</a>
-  </p>
-</section>
-{% endif %}
 
 <section class="import-centre-section" aria-labelledby="recent-imports-heading">
   <h2 id="recent-imports-heading">Recent imports</h2>
@@ -203,9 +195,10 @@
     <thead>
       <tr>
         <th>Received</th>
-        <th>Client</th>
+        <th>Customer</th>
         <th>File</th>
         <th>Source</th>
+        <th>Rows validated</th>
         <th>Status</th>
         <th>Review</th>
       </tr>
@@ -214,14 +207,15 @@
       {% for item in recent_imports %}
       <tr>
         <td>{{ item.uploaded_at|date:"d M Y H:i" }}</td>
-        <td>{{ item.client.code }}</td>
-        <td>{{ item.original_filename }}</td>
-        <td>{{ item.get_source_method_display }}</td>
-        <td>{{ item.get_status_display }}</td>
-        <td><a href="{% url 'admin:imports_externaldatafile_change' item.pk %}">Review</a></td>
+        <td>{{ item.customer }}</td>
+        <td>{{ item.filename }}</td>
+        <td>{{ item.source }}</td>
+        <td>{{ item.rows_validated|default_if_none:"—" }}</td>
+        <td>{{ item.status }}</td>
+        <td>{% if item.review_url %}<a href="{{ item.review_url }}">Review</a>{% endif %}</td>
       </tr>
       {% empty %}
-      <tr><td colspan="6" class="import-centre-muted">No imports have been registered yet.</td></tr>
+      <tr><td colspan="7" class="import-centre-muted">No imports have been registered yet.</td></tr>
       {% endfor %}
     </tbody>
   </table>

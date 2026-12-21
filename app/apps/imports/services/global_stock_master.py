@@ -34,7 +34,7 @@ PREVIEW_LIMIT = 100
 STAGING_QUANTUM = Decimal('0.000001')
 
 
-def register_stock_master_snapshot(content, filename, *, actor=None):
+def register_stock_master_snapshot(content, filename, *, actor=None, validate=True):
     """Store and validate one company-wide informational Stock snapshot.
 
     FTP mappings are created per operational Client, but stock.xls is one
@@ -54,7 +54,9 @@ def register_stock_master_snapshot(content, filename, *, actor=None):
     )
     master.original_file.save(filename, ContentFile(content), save=False)
     master.save()
-    return validate_stock_master(master.pk, actor=actor), True
+    if validate:
+        master = validate_stock_master(master.pk, actor=actor)
+    return master, True
 
 
 def _decimal(value, field, *, required=False):

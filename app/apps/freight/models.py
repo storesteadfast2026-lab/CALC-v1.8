@@ -14,6 +14,7 @@ class CalculationAttempt(models.Model):
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     version = models.CharField(max_length=32)
     client_code = models.CharField(max_length=64, blank=True)
+    username = models.CharField(max_length=150, blank=True)
     origin = models.CharField(max_length=270, blank=True)
     trace = models.JSONField(default=list, blank=True, encoder=DjangoJSONEncoder)
     destination = models.CharField(max_length=160, blank=True)

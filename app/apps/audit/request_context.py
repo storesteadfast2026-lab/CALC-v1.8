@@ -28,7 +28,7 @@ def _address(value):
         return None
 
 
-def get_request_ip(request):
+def get_request_ip(request, *, require_forwarded_client=False):
     if request is None:
         return None
     peer = _address(request.META.get('REMOTE_ADDR', ''))
@@ -43,14 +43,18 @@ def get_request_ip(request):
     # the socket peer backwards so a client-supplied prefix cannot spoof the IP.
     if trusted(peer):
         forwarded = request.META.get('HTTP_X_FORWARDED_FOR', '')
+        if not forwarded and require_forwarded_client:
+            return None
         if forwarded:
             chain = [_address(value) for value in forwarded.split(',')]
             if any(address is None for address in chain):
-                return str(peer)
+                return None if require_forwarded_client else str(peer)
             for address in reversed(chain):
                 if not trusted(peer):
                     break
                 peer = address
+            if require_forwarded_client and trusted(peer):
+                return None
     return str(peer)
 
 

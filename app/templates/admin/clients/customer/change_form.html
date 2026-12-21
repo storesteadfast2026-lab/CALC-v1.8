@@ -1,10 +1,90 @@
 {% extends 'admin/change_form.html' %}
+{% load static %}
+{% block extrahead %}
+  {{ block.super }}
+  {% if calculator_options_form %}
+    <script src="{% static 'clients/admin/customer-calculator-options.js' %}" defer></script>
+  {% endif %}
+{% endblock %}
+{% block content %}
+  {% if original.linked_client_id %}
+    <form id="customer-dimension-fallback-form" method="post"
+          action="{% url 'admin:clients_customer_dimension_fallback' original.pk %}">
+      {% csrf_token %}
+    </form>
+  {% endif %}
+  {% if calculator_options_form %}
+    <form id="customer-calculator-options-form" method="post"
+          action="{% url 'admin:clients_customer_calculator_options' original.pk %}">
+      {% csrf_token %}
+    </form>
+  {% endif %}
+  {{ block.super }}
+{% endblock %}
+{% block field_sets %}
+  {% for fieldset in adminform %}
+    {% include "admin/includes/fieldset.html" with heading_level=2 prefix="fieldset" id_prefix=0 id_suffix=forloop.counter0 %}
+    {% if fieldset.name == 'Freight Account' and display_calculator_options %}
+      <fieldset class="module aligned" aria-labelledby="calculator-options-heading" data-calculator-options>
+        <h2 class="fieldset-heading" id="calculator-options-heading">Calculator options</h2>
+        {% if calculator_options_form %}
+          <div class="form-row">
+            <div class="flex-container">
+              {{ calculator_options_form.use_general_defaults.label_tag }}
+              {{ calculator_options_form.use_general_defaults }}
+            </div>
+          </div>
+          {% with field=calculator_options_form.residential_fee_by_default %}
+            {% if field %}
+              <div class="form-row">
+                <input type="hidden" name="{{ field.html_name }}" value="" form="customer-calculator-options-form">
+                <div class="flex-container checkbox-row">{{ field }}{{ field.label_tag }}</div>
+                <div class="help">{{ field.help_text }}</div>
+              </div>
+            {% endif %}
+          {% endwith %}
+          <div data-general-options {% if not calculator_options_form.instance.use_general_defaults %}hidden{% endif %}>
+            {% include 'admin/clients/customer/calculator_options_values.html' with options=general_calculator_options only %}
+          </div>
+          <div data-custom-options {% if calculator_options_form.instance.use_general_defaults %}hidden{% endif %}>
+            {% for field in calculator_options_form %}
+              {% if field.name != 'use_general_defaults' and field.name != 'residential_fee_by_default' %}
+                <div class="form-row field-{{ field.name }}">
+                  {% if field.widget_type == 'checkbox' %}
+                    <div class="flex-container checkbox-row">{{ field }}{{ field.label_tag }}</div>
+                  {% else %}
+                    <div class="flex-container">{{ field.label_tag }}{{ field }}</div>
+                  {% endif %}
+                  {% if field.help_text %}
+                    <div class="help" id="{{ field.id_for_label }}_helptext">{{ field.help_text }}</div>
+                  {% endif %}
+                </div>
+              {% endif %}
+            {% endfor %}
+          </div>
+          <div class="form-row">
+            <button type="submit" class="button" form="customer-calculator-options-form">Save calculator options</button>
+          </div>
+        {% else %}
+          {% include 'admin/clients/customer/calculator_options_values.html' with options=display_calculator_options only %}
+        {% endif %}
+      </fieldset>
+    {% endif %}
+  {% endfor %}
+{% endblock %}
 {% block object-tools-items %}
-  {% if original and not original.is_special and original.code != '*' and not original.linked_client_id %}
+  {% if from_addresses_url %}
+    <li><a href="{{ from_addresses_url }}">View Addresses</a></li>
+  {% endif %}
+  {% if original and not original.is_special and original.code != '*' %}
     <li>
-      <form method="post" action="{% url 'admin:clients_customer_enable' original.pk %}">
+      <form method="post" action="{% url 'admin:clients_customer_quoting' original.pk %}">
         {% csrf_token %}
-        <button class="button" type="submit">Enable as Calculator Customer</button>
+        {% if original.linked_client.can_quote %}
+          <button class="button" type="submit" name="enabled" value="no">Disable quotes</button>
+        {% else %}
+          <button class="button" type="submit" name="enabled" value="yes">Enable quotes</button>
+        {% endif %}
       </form>
     </li>
   {% endif %}

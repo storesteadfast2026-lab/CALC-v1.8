@@ -68,10 +68,14 @@ class FtpInboxAdminMixin:
 
         try:
             client = self._ftp_client_from_request(request)
+            allowed = self._clients(request)
+            if not allowed.filter(pk=client.pk).exists():
+                raise PermissionDenied
             summary = scan_ftp_inbox(
                 client=client,
                 actor=request.user,
                 request=request,
+                allowed_client_ids=set(allowed.values_list('pk', flat=True)),
             )
             request.session['ftp_inbox_last_result'] = summary
         except FtpInboxError as exc:
@@ -81,7 +85,7 @@ class FtpInboxAdminMixin:
         self.message_user(
             request,
             (
-                f'FTP inbox checked for {client.code}: '
+                'Shared FTP inbox checked: '
                 f'{summary["recognised"]} recognised, '
                 f'{summary["new_snapshots"]} new snapshot(s), '
                 f'{summary["unchanged"]} unchanged, '

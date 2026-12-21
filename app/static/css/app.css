@@ -297,13 +297,15 @@ label{position:relative}.dropdown{left:0;right:auto;top:100%;box-sizing:border-b
 
 .calculator-page .route-options-grid{
   display:grid;
-  grid-template-columns:repeat(3,minmax(0,1fr));
+  grid-template-columns:repeat(4,minmax(0,1fr));
   margin-top:15px;
   border:1px solid #dce3ec;
   border-radius:8px;
   overflow:hidden;
 }
 .calculator-page .route-options-grid label{padding:12px 16px}
+.calculator-page .route-options-grid .residential-option input{width:18px;height:18px;margin:10px 0 0}
+.calculator-page .freight-estimate .residential-fee-note{display:block;font-size:.75rem;font-weight:400}
 .calculator-page .route-options-grid label+label{border-left:1px solid #dce3ec}
 .calculator-page .route-options-grid .field-note{
   display:block;
@@ -497,6 +499,23 @@ label{position:relative}.dropdown{left:0;right:auto;top:100%;box-sizing:border-b
   color:#7a4d00;
   background:#fff7df;
 }
+.calculator-page .quote-diagnostics{
+  margin:10px 0;
+  padding:14px 16px;
+  border:1px solid #d8b367;
+  border-left:4px solid #a96b09;
+  border-radius:7px;
+  color:#523607;
+  background:#fff7df;
+  overflow-wrap:anywhere;
+}
+.calculator-page .quote-diagnostics h3{margin:0 0 6px;font-size:17px}
+.calculator-page .quote-diagnostics p{margin:6px 0}
+.calculator-page .quote-diagnostics p:empty{display:none}
+.calculator-page .quote-diagnostics ul{margin:8px 0;padding-left:20px}
+.calculator-page .quote-diagnostics li+li{margin-top:6px}
+.calculator-page #quote_copy_status{margin-left:6px;font-size:13px}
+.calculator-page #quote_copy_text{width:100%;min-height:100px;margin-top:8px;font:inherit}
 .calculator-page .results-table{
   margin:0;
   border-collapse:separate;

@@ -9,6 +9,7 @@ from apps.clients.models import Customer
 from apps.imports.models import ExternalDataFile, ProductMaster
 from apps.imports.services.product_dimensions import (
     cubic_dimension_confirmation_factor,
+    effective_dimension_fallback_source,
     has_large_cubic_dimension_difference,
 )
 from apps.imports.services.product_master import reconciliation_rows_for_customer
@@ -33,9 +34,8 @@ INCOMPLETE_PHYSICAL_DATA_MESSAGE = (
 )
 
 
-def operational_product_contact_message(product, client=None):
+def operational_product_contact_message(product, *, confirmation_factor=None):
     """Return the customer-service message when an active Product is unsafe to quote."""
-    client = client or product.client
     dimensions_unknown = any(
         getattr(product, field, None) is None or getattr(product, field) <= 0
         for field in ('length_m', 'width_m', 'height_m')
@@ -55,7 +55,7 @@ def operational_product_contact_message(product, client=None):
         product.width_m,
         product.height_m,
         product.cubic_m3,
-        cubic_dimension_confirmation_factor(client),
+        confirmation_factor if confirmation_factor is not None else cubic_dimension_confirmation_factor(),
     ):
         return LARGE_DIMENSION_DIFFERENCE_MESSAGE
     return None
@@ -81,10 +81,11 @@ def product_contact_notices(client):
         count=Count('pk'),
         max_pk=Max('pk'),
     )
-    confirmation_factor = cubic_dimension_confirmation_factor(client)
+    confirmation_factor = cubic_dimension_confirmation_factor()
+    fallback_source = effective_dimension_fallback_source(client)
     cache_key = (
         f'product-contact-notices:v3:{master.pk}:{master.sha256}:'
-        f'{customer.pk}:{client.pk}:{client.dimension_fallback_source}:'
+        f'{customer.pk}:{client.pk}:{fallback_source}:'
         f'{confirmation_factor}:'
         f'{product_state["count"]}:{product_state["max_pk"] or 0}'
     )
@@ -109,6 +110,7 @@ def product_contact_notices(client):
             source_rows=source_rows,
             pending_rejected=0,
             include_decisions=False,
+            fallback_source=fallback_source,
         )
     except SourceImportError:
         logger.warning(

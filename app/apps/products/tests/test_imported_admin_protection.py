@@ -60,6 +60,9 @@ class ImportedAdminProtectionTests(TestCase):
 
     def test_suburb_remains_visible_but_direct_writes_are_denied(self):
         url = reverse('admin:locations_suburb_change', args=[self.suburb.pk])
+        listing = self.client.get(reverse('admin:locations_suburb_changelist'))
+        self.assertContains(listing, self.suburb.suburb_name)
+        self.assertNotContains(listing, f'href="{url}"')
         self.assertEqual(self.client.get(url).status_code, 200)
         self.assertEqual(self.client.post(url, {'postcode': '9999'}).status_code, 403)
         self.assertEqual(self.client.post(reverse('admin:locations_suburb_add'), {}).status_code, 403)

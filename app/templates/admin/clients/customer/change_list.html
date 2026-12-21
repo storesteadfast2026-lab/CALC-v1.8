@@ -1,0 +1,60 @@
+{% extends 'admin/change_list.html' %}
+{% load i18n static %}
+
+{% block content %}
+  <form id="customer-quoting-form" method="post" hidden>
+    {% csrf_token %}
+    <input type="hidden" name="enabled">
+    <input type="hidden" name="from_list" value="yes">
+    <input type="hidden" name="list_query">
+  </form>
+  {{ block.super }}
+{% endblock %}
+
+{% block search %}
+  {% if show_profile_toolbar %}
+    <div id="toolbar">
+      <form id="changelist-search" method="get" role="search" class="customer-profile-toolbar">
+        <label for="searchbar">Search customers</label>
+        <input type="search" name="q" id="searchbar" value="{{ cl.query }}">
+        <input type="submit" value="{% translate 'Search' %}">
+        {% for name, values in cl.filter_params.items %}
+          {% if name != 'q' and name != 'profile_review' and name != 'all' %}
+            {% for value in values %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+          {% endif %}
+        {% endfor %}
+      </form>
+    </div>
+    <form id="customer-profile-form" class="customer-profile-toolbar" method="post" data-user="{{ user.pk }}">
+      {% csrf_token %}
+      <fieldset class="customer-profile-options">
+        <legend>Carrier profiles</legend>
+        {% for profile in carrier_profiles %}
+          <label for="customer-profile-{{ profile.pk }}">
+            <input type="checkbox" id="customer-profile-{{ profile.pk }}" data-profile="{{ profile.pk }}" disabled>
+            <span>{{ profile.carrier_service }}</span>
+          </label>
+        {% endfor %}
+        {% for carrier, status in carriers_without_profiles %}
+          <label>
+            <input type="checkbox" disabled>
+            <span>
+              <strong>{{ carrier.code }}</strong>
+              <small>{{ status }}</small>
+            </span>
+          </label>
+        {% endfor %}
+      </fieldset>
+      <input type="hidden" name="profile_changes">
+      <button class="button" id="customer-profile-save" disabled>Save assignments</button>
+      <button class="button" type="button" id="customer-profile-select-filtered" disabled>Select all filtered</button>
+      <button class="button" type="button" id="customer-profile-clear" disabled>Clear selection</button>
+      <div id="customer-profile-picked" aria-live="polite">No customers selected</div>
+    </form>
+    {{ profile_filtered_customers|json_script:"customer-profile-filtered" }}
+    {{ profile_page_customers|json_script:"customer-profile-page" }}
+    {{ profile_membership|json_script:"customer-profile-membership" }}
+  {% else %}
+    {{ block.super }}
+  {% endif %}
+{% endblock %}
