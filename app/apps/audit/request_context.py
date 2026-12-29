@@ -3,6 +3,7 @@
 import logging
 from functools import lru_cache
 from ipaddress import ip_address, ip_network
+from socket import AF_UNIX, socket
 from uuid import uuid4
 
 from django.conf import settings
@@ -31,9 +32,25 @@ def _address(value):
 def get_request_ip(request, *, require_forwarded_client=False):
     if request is None:
         return None
+    caddy_socket = settings.AUDIT_TRUSTED_CADDY_SOCKET
+    if caddy_socket:
+        # Gunicorn supplies the actual connection independently of HTTP headers.
+        connection = request.META.get('gunicorn.socket')
+        if isinstance(connection, socket) and connection.family == AF_UNIX:
+            try:
+                local_path = connection.getsockname()
+            except OSError:
+                return None
+            if local_path == caddy_socket:
+                forwarded = request.META.get('HTTP_X_FORWARDED_FOR', '')
+                client = _address(forwarded) if '%' not in forwarded else None
+                return str(client) if client is not None else None
+
     peer = _address(request.META.get('REMOTE_ADDR', ''))
     if peer is None:
         return None
+    if caddy_socket:
+        return str(peer)
     networks = trusted_proxy_networks(tuple(settings.AUDIT_TRUSTED_PROXY_NETWORKS))
 
     def trusted(address):

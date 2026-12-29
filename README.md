@@ -234,6 +234,14 @@ from the application towards the client. Invalid network entries are ignored
 and logged. Until the trusted proxy addresses are configured, the recorded IP
 may be the proxy address. No proxy addresses are assumed by the application.
 
+For a private Caddy connection, set `AUDIT_TRUSTED_CADDY_SOCKET` to the exact
+Unix socket path in the Gunicorn container and bind Gunicorn to that socket.
+Share its directory with Caddy and restrict socket access to the application
+and Caddy identities. Configure the Caddy upstream to use that socket and set
+`header_up X-Forwarded-For {http.request.remote.host}` when Caddy directly
+receives the public connection. In this mode Calc accepts a single forwarded
+address from that socket. On TCP it uses the direct peer address.
+
 Apply migrations when deploying this change. Audit migration 0005 adds a proxy
 model and administration labels, without copying or deleting audit data.
 Audit database errors are logged on the server and do not block user actions;

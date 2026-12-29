@@ -1,5 +1,6 @@
 import json
-from unittest.mock import patch
+from socket import AF_INET, AF_UNIX, socket
+from unittest.mock import Mock, patch
 
 from django.contrib import admin
 from django.contrib.auth import get_user_model
@@ -19,7 +20,7 @@ from .models import AuditEvent, UserActivity
 from .request_context import get_request_ip
 
 
-@override_settings(AUDIT_TRUSTED_PROXY_NETWORKS=[])
+@override_settings(AUDIT_TRUSTED_CADDY_SOCKET='', AUDIT_TRUSTED_PROXY_NETWORKS=[])
 class RequestIPTests(SimpleTestCase):
     def setUp(self):
         self.factory = RequestFactory()
@@ -55,6 +56,41 @@ class RequestIPTests(SimpleTestCase):
     def test_missing_or_invalid_peer_is_not_saved(self):
         self.assertIsNone(get_request_ip(None))
         self.assertIsNone(self.ip('invalid', '192.0.2.99'))
+
+    @override_settings(AUDIT_TRUSTED_CADDY_SOCKET='/run/calc/caddy.sock')
+    def test_caddy_socket_accepts_one_valid_client_address(self):
+        connection = Mock(spec=socket, family=AF_UNIX)
+        connection.getsockname.return_value = '/run/calc/caddy.sock'
+        for forwarded, expected in (
+            ('198.51.100.20', '198.51.100.20'),
+            ('2001:db8::20', '2001:db8::20'),
+            ('', None),
+            ('invalid', None),
+            ('fe80::1%eth0', None),
+            ('192.0.2.1, 198.51.100.20', None),
+        ):
+            with self.subTest(forwarded=forwarded):
+                request = self.factory.get('/', REMOTE_ADDR='', HTTP_X_FORWARDED_FOR=forwarded)
+                request.META['gunicorn.socket'] = connection
+                self.assertEqual(get_request_ip(request, require_forwarded_client=True), expected)
+
+    @override_settings(AUDIT_TRUSTED_CADDY_SOCKET='/run/calc/caddy.sock')
+    def test_other_unix_socket_ignores_forwarded_address(self):
+        connection = Mock(spec=socket, family=AF_UNIX)
+        connection.getsockname.return_value = '/run/calc/other.sock'
+        request = self.factory.get('/', REMOTE_ADDR='', HTTP_X_FORWARDED_FOR='198.51.100.20')
+        request.META['gunicorn.socket'] = connection
+        self.assertIsNone(get_request_ip(request, require_forwarded_client=True))
+
+    @override_settings(
+        AUDIT_TRUSTED_CADDY_SOCKET='/run/calc/caddy.sock',
+        AUDIT_TRUSTED_PROXY_NETWORKS=['10.2.0.0/24'],
+    )
+    def test_caddy_socket_mode_ignores_forwarded_addresses_on_tcp(self):
+        connection = Mock(spec=socket, family=AF_INET)
+        request = self.factory.get('/', REMOTE_ADDR='10.2.0.3', HTTP_X_FORWARDED_FOR='198.51.100.20')
+        request.META['gunicorn.socket'] = connection
+        self.assertEqual(get_request_ip(request, require_forwarded_client=True), '10.2.0.3')
 
 
 class ActivityTests(TestCase):

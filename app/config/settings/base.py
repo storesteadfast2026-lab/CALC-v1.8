@@ -116,6 +116,7 @@ EXTERNAL_AUTH_HEADER = os.getenv('EXTERNAL_AUTH_HEADER', 'HTTP_X_AUTH_USER')
 
 # Empty by default: forwarded IP headers are trusted only from explicitly
 # configured proxy IPs/CIDRs. Never use all networks as a convenience default.
+AUDIT_TRUSTED_CADDY_SOCKET = os.getenv('AUDIT_TRUSTED_CADDY_SOCKET', '').strip()
 AUDIT_TRUSTED_PROXY_NETWORKS = [
     value.strip()
     for value in os.getenv('AUDIT_TRUSTED_PROXY_NETWORKS', '').split(',')
